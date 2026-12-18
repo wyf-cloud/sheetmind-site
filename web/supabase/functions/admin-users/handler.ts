@@ -1,0 +1,47 @@
+import { corsHeaders, json } from '../_shared/http.ts'
+import { clients, type Dependencies } from '../_shared/dependencies.ts'
+
+export function createAdminUsersHandler(deps: Dependencies) {
+  return async (request: Request): Promise<Response> => {
+    if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
+    if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405)
+    const auth = request.headers.get('Authorization') || ''
+    if (!/^Bearer\s+\S+$/i.test(auth)) return json({ error: 'not_authenticated' }, 401)
+    try {
+      const { caller, admin } = clients(deps, auth)
+      const { data: { user }, error } = await caller.auth.getUser()
+      if (error || !user) return json({ error: 'not_authenticated' }, 401)
+      if (!user.email_confirmed_at) return json({ error: 'email_not_confirmed' }, 403)
+      const { data: profile, error: adminError } = await admin.from('account_profiles').select('is_admin').eq('user_id', user.id).maybeSingle()
+      if (adminError) return json({ error: 'account_lookup_failed' }, 503)
+      if (!profile?.is_admin) return json({ error: 'admin_required' }, 403)
+      let input: Record<string, unknown>
+      try { input = await request.json() } catch { return json({ error: 'invalid_request' }, 400) }
+      if (!input || typeof input !== 'object' || Array.isArray(input)) return json({ error: 'invalid_request' }, 400)
+      const action = input.action
+      if (action === 'list') {
+        const offset = input.offset ?? 0
+        if (!Number.isSafeInteger(offset) || Number(offset) < 0) return json({ error: 'invalid_request' }, 400)
+        const start = Number(offset), limit = 500
+        const { data: users, error: listError, count } = await admin.from('account_profiles').select('user_id,email,active,expires_at,created_at', { count: 'exact' }).order('created_at', { ascending: false }).order('user_id').range(start, start + limit - 1)
+        if (listError) return json({ error: 'account_lookup_failed' }, 503)
+        const result = users || []
+        const total = count ?? start + result.length
+        return json({ users: result.map(item => ({ id: item.user_id, email: item.email, active: item.active, expires_at: item.expires_at, created_at: item.created_at })), total, next_offset: start + result.length < total && result.length > 0 ? start + result.length : null })
+      }
+      if (!['suspend', 'activate', 'set_expiry'].includes(String(action)) || typeof input.user_id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.user_id)) return json({ error: 'invalid_request' }, 400)
+      if (action === 'set_expiry' && input.expires_at !== null && (typeof input.expires_at !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(input.expires_at) || Number.isNaN(new Date(input.expires_at).getTime()))) return json({ error: 'invalid_expiry' }, 400)
+      const expiresAt = action === 'set_expiry' && typeof input.expires_at === 'string' ? new Date(input.expires_at).toISOString() : null
+      const { error: updateError } = await admin.rpc('admin_update_entitlement', { p_actor: user.id, p_target: input.user_id, p_action: action, p_expires_at: expiresAt })
+      if (updateError) {
+        if (updateError.message.includes('account_not_found')) return json({ error: 'account_not_found' }, 404)
+        if (updateError.message.includes('self_protection')) return json({ error: 'self_protection' }, 400)
+        if (updateError.message.includes('admin_required')) return json({ error: 'admin_required' }, 403)
+        return json({ error: 'account_update_failed' }, 503)
+      }
+      return json({ ok: true })
+    } catch {
+      return json({ error: 'internal_error' }, 500)
+    }
+  }
+}

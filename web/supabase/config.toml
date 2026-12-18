@@ -1,5 +1,6 @@
-[functions]
+# Each handler verifies the user's bearer token using Supabase Auth getUser().
+# This accepts both legacy and asymmetric JWT signing keys.
 [functions.account-status]
-verify_jwt = true
+verify_jwt = false
 [functions.admin-users]
-verify_jwt = true
+verify_jwt = false

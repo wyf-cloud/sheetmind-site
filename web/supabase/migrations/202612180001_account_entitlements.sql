@@ -25,7 +25,11 @@ alter table public.account_audit enable row level security;
 revoke all on public.account_profiles from anon, authenticated;
 revoke all on public.account_audit from anon, authenticated;
 grant select on public.account_profiles to authenticated;
+grant select on public.account_audit to authenticated;
+grant all on public.account_profiles, public.account_audit to service_role;
+drop policy if exists "users read own account" on public.account_profiles;
 create policy "users read own account" on public.account_profiles for select to authenticated using (auth.uid() = user_id);
+drop policy if exists "admins read audit" on public.account_audit;
 create policy "admins read audit" on public.account_audit for select to authenticated using (exists(select 1 from public.account_profiles p where p.user_id=auth.uid() and p.is_admin));
 
 create or replace function public.on_auth_user_created()

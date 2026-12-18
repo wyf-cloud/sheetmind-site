@@ -6,3 +6,7 @@ dist/
 supabase/secrets/
 *.pem
 *.key
+
+supabase/.temp/
+supabase/.branches/
+tests/__pycache__/

@@ -4,16 +4,16 @@ import './demo.js'
 import { configured, supabase, functionUrl } from './supabase.js'
 const $ = (selector) => document.querySelector(selector)
 const dialog = $('#auth-dialog'), form = $('#auth-form'), email = $('#auth-email'), password = $('#auth-password')
-let mode = 'login', pendingEmail = '', busy = false, currentUser = null, profiles = []
+let mode = 'login', pendingEmail = '', busy = false, currentUser = null, profiles = [], passwordRecovery = false
 $('#year').textContent = new Date().getFullYear()
 function message(text, error = false) { const node = $('#auth-message'); node.textContent = text; node.classList.toggle('error', error) }
 function authMode(next) {
   mode = next; $('#auth-otp').value = ''; $('#auth-otp').required = next === 'verify'; $('#otp-wrap').hidden = next !== 'verify'; $('#forgot-button').hidden = next === 'signup' || next === 'verify'
   document.querySelectorAll('.auth-tab').forEach(button => button.classList.toggle('active', button.dataset.authMode === (next === 'verify' ? 'signup' : next)))
   $('#auth-title').textContent = ({login:'欢迎回来。', signup:'创建你的账号。', verify:'验证你的邮箱。', reset:'设置新密码。'})[next]
-  $('#auth-subtitle').textContent = ({login:'登录后，在你的表格旁继续工作。', signup:'注册后验证邮箱，即可登录 SheetMind。', verify:`验证码已发送至 ${pendingEmail}。`, reset:'请填写新密码并完成保存。'})[next]
+  $('#auth-subtitle').textContent = ({login:'登录后，在你的表格旁继续工作。', signup:'注册后验证邮箱，即可登录 SheetMind。', verify:`验证邮件已发送至 ${pendingEmail}。`, reset:'请填写新密码并完成保存。'})[next]
   $('#auth-submit').innerHTML = ({login:'登录 <span>↗</span>', signup:'发送邮箱验证码 <span>↗</span>', verify:'验证并完成注册 <span>↗</span>', reset:'保存新密码 <span>↗</span>'})[next]
-  password.autocomplete = next === 'login' ? 'current-password' : 'new-password'; password.required = next !== 'verify'; message('')
+  password.autocomplete = next === 'login' ? 'current-password' : 'new-password'; password.required = next !== 'verify'; email.disabled = next === 'reset'; if (next === 'reset' && currentUser?.email) email.value = currentUser.email; message('')
 }
 function openAuth(next='login') { if (!configured) { dialog.showModal(); authMode(next); message('官网尚未配置 Supabase。请部署前在 GitHub Actions Secrets 设置 VITE_SUPABASE_URL 与 VITE_SUPABASE_ANON_KEY。', true); return } authMode(next); dialog.showModal() }
 document.querySelectorAll('[data-open-auth]').forEach(button => button.addEventListener('click', () => openAuth(button.dataset.openAuth)))
@@ -37,21 +37,21 @@ form.addEventListener('submit', async event => {
       pendingEmail = address
       const { error } = await supabase.auth.signUp({ email: address, password: secret, options: {} })
       if (error) throw error
-      authMode('verify'); message('验证码已发送，请在邮件中查找 6 位验证码。')
+      password.value = ''; authMode('verify'); message('验证邮件已发送，请填写邮件中的验证码或点击邮件中的验证链接。')
     } else if (mode === 'verify') {
       const { data, error } = await supabase.auth.verifyOtp({ email: pendingEmail || address, token: $('#auth-otp').value.trim(), type: 'signup' })
       if (error) throw error
-      currentUser = data.user; await refreshAccount(); dialog.close(); $('#account-dialog').showModal()
+      currentUser = data.user; password.value = ''; await refreshAccount(); dialog.close(); $('#account-dialog').showModal()
     } else if (mode === 'reset') {
       const { error } = await supabase.auth.updateUser({ password: secret })
       if (error) throw error
-      authMode('login'); message('密码已更新，请使用新密码登录。')
+      password.value = ''; passwordRecovery = false; authMode('login'); message('密码已更新，请使用新密码登录。')
     } else {
       const { data, error } = await supabase.auth.signInWithPassword({ email: address, password: secret })
       if (error) throw error
       currentUser = data.user
       if (!data.user.email_confirmed_at) { pendingEmail = address; authMode('verify'); message('请先验证邮箱。') }
-      else { await refreshAccount(); dialog.close(); $('#account-dialog').showModal() }
+      else { password.value = ''; await refreshAccount(); dialog.close(); $('#account-dialog').showModal() }
     }
   } catch (error) { message(error.message || '操作未完成，请检查邮箱、密码或验证码。', true) }
   finally { busy = false; $('#auth-submit').disabled = false }
@@ -74,7 +74,16 @@ async function refreshAccount() {
   $('#account-state').style.color = status.active ? 'var(--lime)' : '#ff9b8c'
   $('#open-admin').hidden = !status.is_admin
 }
-supabase?.auth.onAuthStateChange((_event, session) => { if (session?.user) currentUser = session.user })
+function openPasswordRecovery() {
+  passwordRecovery = true
+  if ($('#account-dialog').open) $('#account-dialog').close()
+  authMode('reset')
+  if (!dialog.open) dialog.showModal()
+}
+supabase?.auth.onAuthStateChange((event, session) => {
+  if (session?.user) currentUser = session.user
+  if (event === 'PASSWORD_RECOVERY') openPasswordRecovery()
+})
 $('#open-admin').addEventListener('click', async () => { $('#account-dialog').close(); $('#admin-dialog').showModal(); await loadUsers() })
 $('#admin-refresh').addEventListener('click', loadUsers)
 $('#admin-search').addEventListener('input', renderUsers)
@@ -88,14 +97,22 @@ $('#admin-rows').addEventListener('click', async event => {
   } else if (button.dataset.action === 'toggle') await adminAction({ action:user.active ? 'suspend' : 'activate', user_id:user.id })
 })
 async function adminAction(payload) { const status = $('#admin-message'); try { await callFunction('admin-users', payload); status.textContent='已保存账号变更。'; status.classList.remove('error'); await loadUsers() } catch(error) { status.textContent=error.message; status.classList.add('error') } }
-async function loadUsers() { const status=$('#admin-message'); status.textContent='正在读取账号…'; try { const result=await callFunction('admin-users',{action:'list'}); profiles=result.users || []; status.textContent=`共 ${profiles.length} 个账号`; status.classList.remove('error'); renderUsers() } catch(error) { status.textContent=error.message; status.classList.add('error'); $('#admin-rows').innerHTML='<tr><td colspan="5">没有可显示的数据。</td></tr>' } }
+async function loadUsers() { const status=$('#admin-message'); status.textContent='正在读取账号…'; try { const loaded=[]; let offset=0; do { const result=await callFunction('admin-users',{action:'list',offset}); loaded.push(...(result.users || [])); const next=result.next_offset; if(next == null) break; if(!Number.isSafeInteger(next) || next<=offset) throw new Error('账号分页响应无效。'); offset=next } while(true); profiles=loaded; status.textContent=`共 ${profiles.length} 个账号`; status.classList.remove('error'); renderUsers() } catch(error) { status.textContent=error.message; status.classList.add('error'); $('#admin-rows').innerHTML='<tr><td colspan="5">没有可显示的数据。</td></tr>' } }
 function renderUsers() {
   const query=$('#admin-search').value.trim().toLowerCase(), users=profiles.filter(user=>user.email.toLowerCase().includes(query))
-  $('#admin-rows').innerHTML=users.length ? users.map(user=>`<tr><td>${escapeHtml(user.email)}</td><td>${escapeHtml(new Date(user.created_at).toLocaleDateString('zh-CN'))}</td><td><input class="admin-expiry" type="datetime-local" data-expiry="${escapeHtml(user.id)}" value="${user.expires_at ? escapeHtml(toLocalInput(user.expires_at)) : ''}" aria-label="${escapeHtml(user.email)} 使用期限"></td><td>${user.active ? '正常' : '已暂停'}</td><td><div class="admin-row-actions"><button data-action="save" data-id="${escapeHtml(user.id)}">保存期限</button><button data-action="toggle" data-id="${escapeHtml(user.id)}">${user.active ? '暂停' : '恢复'}</button></div></td></tr>`).join('') : '<tr><td colspan="5">没有匹配的账号。</td></tr>'
+  $('#admin-rows').innerHTML=users.length ? users.map(user=>`<tr><td>${escapeHtml(user.email)}</td><td>${escapeHtml(new Date(user.created_at).toLocaleDateString('zh-CN'))}</td><td><input class="admin-expiry" type="datetime-local" data-expiry="${escapeHtml(user.id)}" value="${user.expires_at ? escapeHtml(toLocalInput(user.expires_at)) : ''}" aria-label="${escapeHtml(user.email)} 使用期限"></td><td>${!user.active ? '已暂停' : user.expires_at && new Date(user.expires_at).getTime() <= Date.now() ? '已到期' : '正常'}</td><td><div class="admin-row-actions"><button data-action="save" data-id="${escapeHtml(user.id)}">保存期限</button><button data-action="toggle" data-id="${escapeHtml(user.id)}">${user.active ? '暂停' : '恢复'}</button></div></td></tr>`).join('') : '<tr><td colspan="5">没有匹配的账号。</td></tr>'
 }
 function toLocalInput(value) { const date = new Date(value); date.setMinutes(date.getMinutes()-date.getTimezoneOffset()); return date.toISOString().slice(0,16) }
 function escapeHtml(value) { return String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char])) }
 ;(async () => {
   const { data: { session } } = configured ? await supabase.auth.getSession() : { data:{session:null} }
-  if (session?.user) { currentUser=session.user; if(new URLSearchParams(location.hash.slice(1)).get('type')==='recovery'){openAuth('login');authMode('reset')} else { refreshAccount().then(()=>$('#account-dialog').showModal()).catch(()=>openAuth('login')) } }
+  if (!session?.user) return
+  currentUser = session.user
+  if (passwordRecovery || new URLSearchParams(location.hash.slice(1)).get('type') === 'recovery') { openPasswordRecovery(); return }
+  try {
+    await refreshAccount()
+    if (!passwordRecovery) $('#account-dialog').showModal()
+  } catch {
+    if (!passwordRecovery) openAuth('login')
+  }
 })()

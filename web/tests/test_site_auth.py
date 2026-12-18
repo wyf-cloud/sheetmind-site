@@ -1,0 +1,112 @@
+from pathlib import Path
+import json, sys, time, base64, datetime, os, shutil
+from playwright.sync_api import sync_playwright
+sys.stdout.reconfigure(encoding='utf-8')
+ROOT=Path(__file__).resolve().parents[2]
+BASE=os.environ.get('SHEETMIND_AUTH_TEST_URL','http://127.0.0.1:4174/')
+VERIFIED='2026-12-01T00:00:00Z'
+USERS=[
+ {'id':'user-1','email':'person@example.test','active':True,'expires_at':None,'created_at':'2026-11-20T12:00:00Z'},
+ {'id':'user-2','email':'sample@example.test','active':False,'expires_at':'2027-01-01T00:00:00Z','created_at':'2026-11-21T12:00:00Z'}]
+def jwt(sub='user-1'):
+ payload={'sub':sub,'exp':int(time.time())+3600,'email':'person@example.test','role':'authenticated'}
+ part=base64.urlsafe_b64encode(json.dumps(payload,separators=(',',':')).encode()).decode().rstrip('=')
+ head=base64.urlsafe_b64encode(b'{"alg":"none","typ":"JWT"}').decode().rstrip('=')
+ return f'{head}.{part}.fixture'
+ACCESS_TOKEN=jwt()
+def session(user):
+ return {'access_token':ACCESS_TOKEN,'token_type':'bearer','expires_in':3600,'expires_at':int(time.time())+3600,'refresh_token':'refresh-fixture','user':user}
+def make_user(email='person@example.test',confirmed=True,uid='user-1'):
+ return {'id':uid,'aud':'authenticated','role':'authenticated','email':email,'email_confirmed_at':VERIFIED if confirmed else None,'confirmed_at':VERIFIED if confirmed else None,'created_at':'2026-11-20T12:00:00Z','app_metadata':{'provider':'email','providers':['email']},'user_metadata':{}}
+def run_case(browser, name, setup, actions):
+ state={'case':name,'is_admin':False,'confirmed':True,'users':[dict(x) for x in USERS],'admin_requests':[],'password_updated':False,'page_errors':[]}
+ context=browser.new_context(viewport={'width':1280,'height':900})
+ page=context.new_page()
+ page.on('pageerror',lambda err: state['page_errors'].append(str(err)))
+ def fulfill(route,status=200,body=None):
+  route.fulfill(status=status,content_type='application/json',body=json.dumps(body or {}))
+ def intercept(route):
+  req=route.request; url=req.url; method=req.method; path=url.split('/auth/v1')[-1] if '/auth/v1' in url else url.split('/functions/v1')[-1]
+  try: data=json.loads(req.post_data or '{}')
+  except: data={}
+  if '/auth/v1/signup' in url:
+   if state.get('duplicate'): return fulfill(route,422,{'code':'user_already_exists','msg':'User already registered'})
+   return fulfill(route,200,{'id':'user-1','email':data.get('email'),'confirmation_sent_at':VERIFIED})
+  if '/auth/v1/verify' in url:
+   if data.get('token')!='123456': return fulfill(route,400,{'code':'otp_expired','msg':'Token has expired or is invalid'})
+   u=make_user(data.get('email','person@example.test'),True)
+   return fulfill(route,200,session(u))
+  if '/auth/v1/token' in url:
+   if 'refresh_token' in url: u=make_user(); return fulfill(route,200,session(u))
+   u=make_user(data.get('email','person@example.test'),state['confirmed'])
+   return fulfill(route,200,session(u))
+  if '/auth/v1/recover' in url: return fulfill(route,200,{})
+  if '/auth/v1/logout' in url: return fulfill(route,204,{})
+  if '/auth/v1/user' in url:
+   if method=='PUT': state['password_updated']=data.get('password')=='updated-password-123'; return fulfill(route,200,make_user())
+   return fulfill(route,200,make_user())
+  if '/functions/v1/account-status' in url:
+   return fulfill(route,200,{'active':not state.get('expired',False),'expires_at':'2020-01-01T00:00:00Z' if state.get('expired') else None,'is_admin':state['is_admin'],'reason':'expired' if state.get('expired') else 'active'})
+  if '/functions/v1/admin-users' in url:
+   state['admin_requests'].append({'body':data,'authorization':req.headers.get('authorization')})
+   if data.get('action')=='list': return fulfill(route,200,{'users':state['users']})
+   target=next((u for u in state['users'] if u['id']==data.get('user_id')),None)
+   if target:
+    action=data.get('action')
+    if action=='suspend':target['active']=False
+    elif action=='activate':target['active']=True
+    elif action=='set_expiry':target['expires_at']=data.get('expires_at')
+   return fulfill(route,200,{'ok':True})
+  return route.continue_()
+ page.route('https://fixture.supabase.test/**',intercept)
+ page.goto(BASE,wait_until='domcontentloaded')
+ setup(state,page)
+ actions(state,page)
+ state['page_errors']=list(state['page_errors'])
+ assert not state['page_errors'], state['page_errors']
+ for entry in state['admin_requests']: entry['authorization']='[REDACTED]' if entry['authorization'] else None
+ context.close()
+ return state
+
+def open_login(state,p): p.locator('[data-open-auth="login"]').first.click()
+def test_signup(state,p):
+ p.locator('[data-open-auth="signup"]').first.click(); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-password').fill('Password123!'); p.locator('#auth-submit').click(); p.locator('#otp-wrap').wait_for(state='visible'); assert '验证邮件已发送' in p.locator('#auth-message').inner_text(); p.locator('#auth-otp').fill('123456'); p.locator('#auth-submit').click(); p.locator('#account-dialog').wait_for(state='visible'); assert p.locator('#account-email').inner_text()=='person@example.test'
+def test_otp_failure(state,p):
+ state['force_wrong_otp']=True; p.locator('[data-open-auth="signup"]').first.click(); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-password').fill('Password123!'); p.locator('#auth-submit').click(); p.locator('#otp-wrap').wait_for(state='visible'); p.locator('#auth-otp').fill('000000'); p.locator('#auth-submit').click(); p.locator('#auth-message').get_by_text('Token has expired or is invalid').wait_for(); assert p.locator('#otp-wrap').is_visible()
+def test_duplicate(state,p):
+ state['duplicate']=True; p.locator('[data-open-auth="signup"]').first.click(); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-password').fill('Password123!'); p.locator('#auth-submit').click(); p.locator('#auth-message').get_by_text('User already registered').wait_for(); assert not p.locator('#otp-wrap').is_visible()
+def test_forgot(state,p):
+ open_login(state,p); p.locator('#auth-email').fill('person@example.test'); p.locator('#forgot-button').click(); p.locator('#auth-message').get_by_text('密码重置链接已发送').wait_for(); assert p.locator('#auth-message').get_attribute('class').find('error')<0
+def test_unverified(state,p):
+ state['confirmed']=False; open_login(state,p); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-password').fill('Password123!'); p.locator('#auth-submit').click(); p.locator('#otp-wrap').wait_for(state='visible'); assert '请先验证邮箱' in p.locator('#auth-message').inner_text()
+def test_normal(state,p):
+ open_login(state,p); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-password').fill('Password123!'); p.locator('#auth-submit').click(); p.locator('#account-dialog').wait_for(state='visible'); assert p.locator('#open-admin').evaluate('(e)=>e.hidden')
+def test_admin(state,p):
+ state['is_admin']=True; open_login(state,p); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-password').fill('Password123!'); p.locator('#auth-submit').click(); p.locator('#account-dialog').wait_for(state='visible'); p.locator('#open-admin').click(); p.locator('#admin-rows tr').nth(1).wait_for(); assert p.locator('#admin-rows tr').count()==2
+ p.locator('#admin-search').fill('sample@'); assert p.locator('#admin-rows tr').count()==1
+ expiry=p.locator('[data-expiry="user-2"]'); expiry.fill('2027-02-03T04:05'); expected=p.evaluate("new Date('2027-02-03T04:05').toISOString()"); p.locator('button[data-action="save"][data-id="user-2"]').click(); p.wait_for_timeout(200); assert state['users'][1]['expires_at']==expected, (state['users'][1]['expires_at'],expected)
+ p.locator('button[data-action="toggle"][data-id="user-2"]').click(); p.wait_for_timeout(200); assert state['users'][1]['active'] is True
+ p.locator('[data-expiry="user-2"]').fill(''); p.locator('button[data-action="save"][data-id="user-2"]').click(); p.wait_for_timeout(200); assert state['users'][1]['expires_at'] is None
+ p.locator('button[data-action="toggle"][data-id="user-2"]').click(); p.wait_for_timeout(200); assert state['users'][1]['active'] is False
+ assert '已暂停' in p.locator('#admin-rows').inner_text()
+ assert len(state['admin_requests'])>=5 and all(x['authorization']=='Bearer '+ACCESS_TOKEN for x in state['admin_requests']), state['admin_requests']
+def test_expired(state,p):
+ state['expired']=True; open_login(state,p); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-password').fill('Password123!'); p.locator('#auth-submit').click(); p.locator('#account-dialog').wait_for(state='visible'); assert p.locator('#account-state').inner_text()=='已到期'
+def test_password_recovery(state,p):
+ p.evaluate('(value)=>localStorage.setItem("sb-fixture-auth-token",JSON.stringify(value))', session(make_user())); p.goto(BASE+'?recovery=1#type=recovery',wait_until='domcontentloaded'); p.locator('#auth-dialog').wait_for(state='visible',timeout=10000); p.locator('#auth-title').get_by_text('设置新密码').wait_for(timeout=10000); assert p.locator('#auth-password').is_visible(); assert p.locator('#auth-email').is_disabled(); p.locator('#auth-password').fill('updated-password-123'); p.locator('#auth-submit').click(); p.locator('#auth-message').get_by_text('密码已更新').wait_for(timeout=10000); assert state['password_updated']; assert not p.locator('#auth-email').is_disabled(); assert p.locator('#auth-password').get_attribute('autocomplete')=='current-password'
+
+cases=[('signup_success',lambda s,p:None,test_signup),('otp_failure',lambda s,p:None,test_otp_failure),('duplicate',lambda s,p:None,test_duplicate),('forgot_password',lambda s,p:None,test_forgot),('unverified_login',lambda s,p:None,test_unverified),('normal_user',lambda s,p:None,test_normal),('admin_controls',lambda s,p:None,test_admin),('password_update',lambda s,p:None,test_password_recovery),('expired_account',lambda s,p:None,test_expired)]
+with sync_playwright() as pw:
+ browser_path=os.environ.get('SHEETMIND_CHROME_PATH') or shutil.which('google-chrome') or shutil.which('chromium') or (r'C:\Program Files\Google\Chrome\Application\chrome.exe' if os.name=='nt' else None)
+ browser=pw.chromium.launch(headless=True,**({'executable_path':browser_path} if browser_path else {}))
+ results=[]
+ for name,setup,action in cases:
+  try:
+   result=run_case(browser,name,setup,action); result['result']='PASS'; results.append(result)
+  except Exception as exc:
+   results.append({'case':name,'result':'FAIL','error':str(exc)[:1000]})
+ browser.close()
+print(json.dumps(results,ensure_ascii=False,indent=2))
+if any(x['result']!='PASS' for x in results): raise SystemExit(1)
+(ROOT/'artifacts/verification').mkdir(parents=True,exist_ok=True)
+(ROOT/'artifacts/verification/site-auth-regression.json').write_text(json.dumps(results,ensure_ascii=False,indent=2),encoding='utf-8')
