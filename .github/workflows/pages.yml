@@ -44,6 +44,7 @@ jobs:
           fi
           npm run build
           test -s dist/index.html
+          test -d dist/assets
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
