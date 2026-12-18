@@ -1,4 +1,6 @@
 import './style.css'
+import './demo.css'
+import './demo.js'
 import { configured, supabase, functionUrl } from './supabase.js'
 const $ = (selector) => document.querySelector(selector)
 const dialog = $('#auth-dialog'), form = $('#auth-form'), email = $('#auth-email'), password = $('#auth-password')

@@ -1,0 +1,148 @@
+/* Workbook and response share one stable surface, including while typing. */
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px }
+.hero { grid-template-columns: 44% 54%; gap: 2%; padding: 56px 0 104px }
+.hero-copy { padding-bottom: 44px }
+.hero h1 { font-size: clamp(48px,5.95vw,80px); letter-spacing: -.065em }
+.hero-lede { text-wrap: balance; max-width: 30em; padding-right: 12px }
+.eyebrow, .hero-bottom, .section-index, .scroll-cue { font-size: 12px }
+.lab { position: relative; min-width: 0; scroll-margin-block: 40px; isolation: isolate }
+.lab::before { content: ''; position: absolute; z-index: -1; inset: -12% -4%; background: radial-gradient(ellipse at 62% 45%,#386c6266,transparent 67%); pointer-events: none }
+.book { border: 1px solid #49625e; border-radius: 16px; padding: 0 15px 15px; background: linear-gradient(130deg,#21343b,#152329 80%); box-shadow: 0 24px 60px -30px #000b, inset 0 1px #ffffff12 }
+.lab button,.studio button { cursor:pointer; color:inherit; border:0; background: none; padding:0; transition: background .2s,color .2s }
+.lab svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
+.book-title,.reply-head,.ask,.suggestions,#replay { display:flex; align-items:center; gap:10px }
+.book-title { height: 50px; font-size: 14px }
+.book-title svg { color:var(--blue) }
+.book-title span { margin-left:auto; color:#b0c2bf; font-size:11px }
+.sales,.sample table { width:100%; table-layout:fixed; border-collapse:collapse; font-variant-numeric:tabular-nums }
+.sales { text-align:center; background:#13232a80; font-size:13px }
+.sales :is(th,td) { height:35px; border:1px solid #34464c; padding:0; font-weight:500; transition:background .25s }
+.sales tr>:first-child,.sales thead tr:first-child th { background:#1e3037; color:#9ab0b1; font:11px var(--mono) }
+.sales thead tr:first-child th { height:22px }
+.sales thead tr+tr th { background:#283d43; font-size:12px; color:#dbe5e3 }
+.sales tbody { position:relative; cursor:pointer }
+.sales tbody tr:hover { background:#82ded211 }
+.sales tbody tr:hover button { color:var(--lime) }
+.sales tbody button { width:100%; min-height:34px; text-decoration:underline dotted #779d97; text-underline-offset:4px }
+.sales tbody td:nth-child(4) { color:var(--blue) }
+.sales tbody td:last-child { position:relative; padding-bottom:5px }
+.sales td i { position:absolute; inset:auto 18% 6px; height:2px; background:#394b4b }
+.sales td i::before { content:''; display:block; height:100%; width:var(--amount); background:var(--blue) }
+.sales tbody .marked:not(tr), .sales tbody tr.marked>:not(:first-child) { color:var(--lime); background:#d5fb5214; box-shadow: inset 0 0 0 1px #d5fb52ac }
+.book[data-stage=scan] tbody::after { content:''; position:absolute; inset:0 0 auto 7%; height:20%; background:linear-gradient(transparent,#82ded22e); border-bottom:1px solid var(--blue); pointer-events:none; animation:sweep .68s ease-in-out both }
+@keyframes sweep { from { transform: translateY(-100%); opacity:0 } 30%,75% { opacity:1 } to { transform: translateY(395%); opacity:0 } }
+.ask { padding: 6px 7px 6px 14px; border-radius:9px; background:#101c22; border:1px solid #496361; margin:13px 0 10px }
+.ask:focus-within,.book[data-stage=typing] .ask { border-color: var(--lime); box-shadow: 0 0 0 3px #d5fb5212 }
+.ask label { font:italic 18px Georgia,serif; color:var(--lime) }
+.ask input { min-width:0; flex:1; color:var(--ink); background:transparent; border:0; outline:none; font-size:14px; caret-color:var(--lime) }
+.ask input::placeholder { color:#a7b7b7 }
+.ask button { flex:none; background:var(--lime); color:var(--bg); width:34px; height:34px; border-radius:7px; display:grid; place-items:center }
+.ask button:hover { background:#edffaf }
+.reply { min-height:112px; background:#ebf3ec; color:#15282b; border-radius:9px; padding:10px 17px 13px }
+.reply-head { font-size:14px }
+.reply .brand-mark { width:17px; height:17px; gap:2px; --lime:#477537; --blue:#199782 }
+#phase,#replay { font-size:12px; color:#496453 }
+#replay { margin-left:auto; min-height:30px; gap:5px }
+#replay:hover { color:#132321; text-decoration:underline }
+#replay:focus-visible { outline-color:#254635 }
+#replay svg { width:15px }
+#answer strong { color:#155d49; font-weight:800; background:#d6eacd; padding:0 3px; border-radius:3px }
+#answer { font-size:15px; margin:5px 0 0; line-height:1.8; overflow-wrap:anywhere }
+.book[data-stage=reply] #answer::after { content:''; display:inline-block; height:1em; width:2px; background:#568238; vertical-align:middle }
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+.suggestions { margin-top:14px; font-size:12px; color:#a3b1af; flex-wrap:wrap }
+.suggestions button,.switch button,#copy,#apply { border:1px solid #425452; border-radius:20px; padding:8px 13px; color:#d7e2df }
+.suggestions button:hover,.switch button:hover,#copy:hover,#apply:hover { background:#2c3e3c }
+.suggestions [aria-pressed=true],.switch [aria-pressed=true] { border-color:#91ac55; color:var(--lime); background:#d5fb520a }
+.manifesto { padding-block:88px 40px; grid-template-columns:1fr 3fr }
+.manifesto-main h2 { margin-bottom:12px }
+.studio { margin-bottom:100px }
+.tools { display:grid; grid-template-columns:repeat(4,1fr); border-bottom:1px solid var(--line) }
+.tools button { color:#b2c1bf; padding:17px 0; border-bottom:2px solid transparent; font-size:17px; font-weight:600 }
+.tools button:hover { background:#ffffff05 }
+.tools button[aria-pressed=true] { color:var(--lime); border-color:currentColor }
+.studio article:not([hidden]) { display:grid; grid-template-columns: 4fr 5fr; padding:50px 5%; gap:7%; background:#16232b; align-items:center; animation:panel .28s ease-out }
+@keyframes panel { from { opacity:.5; transform:translateY(5px) } }
+.studio h3 { margin:0; font-size:clamp(21px,2vw,30px); letter-spacing:-.04em }
+.studio p { margin:14px 0 24px; line-height:1.9; color:#afbfbc; font-size:15px; max-width:27em }
+.switch { display:flex; gap:8px; flex-wrap:wrap }
+.studio article button { font-size:13px; min-height:40px }
+.sample { min-width:0; min-height:250px; display:grid; align-content:center; gap:18px; padding:25px 6%; border:1px solid #35494a; border-radius:10px; background:#101c22; font-size:14px }
+.sample>span { color:var(--blue); font-size:13px }
+#chart>div { display:grid; grid-template-columns: 2.5em 1fr 7em; gap:14px; align-items:center }
+#chart strong { text-align:right; font-variant-numeric:tabular-nums }
+#chart i { height:9px; background:#213237; border-radius:3px }
+#chart b { display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg,#6dbeb1,var(--blue)); transform-origin:left; animation:grow .55s ease-out }
+#chart b[style="width:100%"] { background:var(--lime) }
+@keyframes grow { from { transform:scaleX(0) } }
+.calc code { font:clamp(19px,2vw,27px) var(--mono); user-select:all }
+.calc strong { font-size:20px; color:var(--lime) }
+#copy { justify-self:start }
+.sample td,.sample th { text-align:left; padding:9px; border:1px solid #374a4c; font-weight:500 }
+.changes td:last-child { color:var(--blue); border:1px dashed currentColor }
+.applied td:last-child { background:#d5fb521a; color:var(--lime); border-style:solid }
+.workflow-heading p,.workflow-steps p,.faq-list details p,.account-copy p { font-size:14px; line-height:1.85 }
+.faq-list summary { font-size:16px; gap:12px }
+@media (max-width:1100px) {
+  .hero h1 { font-size:5.55vw }
+  .main-nav { gap:22px; margin-left:10px }
+}
+@media (max-width:980px) {
+  .hero { grid-template-columns:minmax(0,1fr); gap:34px; padding-top:50px }
+  .hero-copy { padding:0; text-align:center }
+  .hero h1 { font-size:clamp(42px,8vw,64px); margin:20px 0 }
+  .hero-lede { padding:0; max-width:34em; margin:auto }
+  .hero-actions,.eyebrow { justify-content:center }
+  .lab { width:min(660px,100%); margin:auto }
+  .lab::before { inset-inline:0 }
+  .studio article:not([hidden]) { padding:28px 3%; gap:4% }
+  .sample { padding:18px }
+}
+@media (max-width:700px) {
+  .main-nav { margin:0 }
+  .hero { padding:34px 0 74px; gap:28px }
+  .hero h1 { font-size:clamp(36px,11vw,54px); margin:16px 0 }
+  .hero-actions { margin-top:21px; gap:20px }
+  .hero-lede { font-size:14px; line-height:1.8; max-width:26em }
+  .text-link,.header-actions .button { font-size:12px }
+  .eyebrow,.hero-bottom,.scroll-cue { font-size:11px }
+  .book { padding:0 8px 8px; border-radius:12px }
+  .book-title { height:44px; font-size:12px; gap:6px }
+  .sales { font-size:clamp(10px,3.1vw,13px) }
+  .sales thead tr+tr th { font-size:clamp(10px,2.95vw,12px) }
+  .sales tbody button { min-height:36px }
+  .ask { padding-left:10px; gap:6px; margin:9px 0 }
+  .ask input { font-size:16px }
+  .reply { min-height:128px; padding:9px 11px }
+  #answer { font-size:13px }
+  .reply-head { gap:6px; font-size:13px }
+  #replay,#phase { font-size:11px }
+  .suggestions { gap:5px; justify-content:center; margin-top:10px }
+  .suggestions span { display:none }
+  .suggestions button { font-size:clamp(11px,3vw,13px); padding:9px 7px; min-height:38px }
+  .manifesto { padding:55px 0 23px; grid-template-columns:1fr }
+  .manifesto-main h2 { font-size:clamp(28px,8vw,35px) }
+  .manifesto-main p { font-size:14px }
+  .studio { margin-bottom:64px }
+  .tools button { font-size:clamp(12px,3.5vw,15px); padding:14px 0 }
+  .studio article:not([hidden]) { grid-template-columns:minmax(0,1fr); gap:22px; padding:24px 14px }
+  .studio p { font-size:14px; margin:10px 0 16px }
+  .switch { gap:5px }
+  .studio article button { font-size:12px; padding:7px 10px }
+  .sample { min-height:214px; padding:14px; font-size:12px; gap:14px }
+  .sample th,.sample td { padding:8px 4px }
+  #chart>div { gap:7px; grid-template-columns:2.25em 1fr 6em }
+  .faq-list summary { font-size:15px }
+  .account-copy p { font-size:13px }
+}
+@media (max-width:375px) {
+  .site-header { padding:0 10px }
+  .header-actions .button { padding-inline:6px }
+  .header-actions .button span,.hero-bottom>span { display:none }
+  .hero-bottom { justify-content:center }
+  .brand { gap:6px; font-size:16px }
+  .suggestions button { padding-inline:4px }
+}
+@media (prefers-reduced-motion:reduce) {
+  .lab *, .studio *, .studio article:not([hidden]), #chart b { animation:none; transition:none }
+}
