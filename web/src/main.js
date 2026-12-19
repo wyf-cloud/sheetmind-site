@@ -1,6 +1,8 @@
 import './style.css'
 import './demo.css'
 import './redesign.css'
+import './account.css'
+import { renderAccountStatus, renderAccountError } from './account-view.js'
 import './design-motion.js'
 import './demo.js'
 import { closeDialogWithMotion } from './liquid-motion.js'
@@ -22,6 +24,48 @@ function isAlreadyRegisteredError(error) {
   const code = String(error?.code || '').toLowerCase()
   const detail = String(error?.message || error?.msg || '').toLowerCase()
   return ['user_already_exists', 'user_already_registered'].includes(code) || /user already registered|already exists/.test(detail)
+}
+const USER_ERROR_MESSAGES = Object.freeze({
+  invalid_request: '请求参数无效，请刷新账号列表后重试。',
+  invalid_expiry: '截止时间无效，请选择未来的时间后重试。',
+  account_protected: '管理员账号受保护，不能删除。',
+  self_protection: '当前管理员账号受保护，无法执行此操作。',
+  account_not_found: '账号不存在或已删除，请刷新账号列表。',
+  account_lookup_failed: '账号信息读取失败，请稍后重试。',
+  account_update_failed: '账号状态保存失败，请稍后重试。',
+  account_delete_failed: '账号删除失败，请稍后重试。',
+  not_authenticated: '登录状态已过期，请重新登录。',
+  email_not_confirmed: '请先完成邮箱验证。',
+  admin_required: '当前账号没有管理员权限。',
+  internal_error: '服务暂时不可用，请稍后重试。',
+  method_not_allowed: '请求方式不受支持，请刷新页面后重试。',
+  entitlement_signing_not_configured: '账号服务尚未完成配置，请联系管理员。',
+  invalid_account_expiry: '账号使用期限数据异常，请联系管理员。',
+  service_configuration_missing: '账号服务配置不完整，请联系管理员。',
+  user_already_exists: '该邮箱已注册，请直接登录。',
+  user_already_registered: '该邮箱已注册，请直接登录。',
+  email_exists: '该邮箱已注册，请直接登录。',
+  invalid_credentials: '邮箱或密码不正确，请检查后重试。',
+  otp_expired: '验证码已过期或无效，请重新获取后再试。',
+  over_email_send_rate_limit: '邮件发送过于频繁，请稍后再试。',
+  over_request_rate_limit: '操作过于频繁，请稍后再试。',
+  weak_password: '密码强度不足，请设置更安全的密码。',
+  invalid_email: '邮箱格式无效，请检查后重试。',
+  same_password: '新密码需要与当前密码不同。',
+  session_not_found: '登录状态已失效，请重新登录。'
+})
+function userFacingError(error, fallback) {
+  const code = String(error?.code || '').trim().toLowerCase()
+  const detail = String(error?.message || error?.msg || error || '').trim()
+  const normalized = detail.toLowerCase()
+  if (USER_ERROR_MESSAGES[code]) return USER_ERROR_MESSAGES[code]
+  if (USER_ERROR_MESSAGES[normalized]) return USER_ERROR_MESSAGES[normalized]
+  if (/already registered|already exists/.test(normalized)) return USER_ERROR_MESSAGES.user_already_exists
+  if (/invalid login credentials|invalid credentials/.test(normalized)) return USER_ERROR_MESSAGES.invalid_credentials
+  if (/token.*expired|expired.*token|otp.*invalid/.test(normalized)) return USER_ERROR_MESSAGES.otp_expired
+  if (/rate limit|too many requests/.test(normalized)) return USER_ERROR_MESSAGES.over_request_rate_limit
+  if (/failed to fetch|networkerror|network request failed|fetch failed|load failed/.test(normalized)) return '网络连接失败，请检查网络后重试。'
+  return /[\u3400-\u9fff]/.test(detail) ? detail : fallback
 }
 const passwordEye = '<svg class="password-eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg>'
 const passwordEyeOff = '<svg class="password-eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 6.2A10.5 10.5 0 0 1 12 6c6.5 0 10 6 10 6a17.8 17.8 0 0 1-3.1 3.8M6.1 6.8C3.5 8.4 2 12 2 12s3.5 6 10 6c1.3 0 2.5-.2 3.5-.6"/></svg>'
@@ -55,11 +99,11 @@ function openPasswordSetup() {
   authMode('verify', true)
   if (!dialog.open) dialog.showModal()
 }
-function openAuth(next='login') { if (!configured) { dialog.showModal(); authMode(next); message('官网尚未配置 Supabase。请部署前在 GitHub Actions Secrets 设置 VITE_SUPABASE_URL 与 VITE_SUPABASE_ANON_KEY。', true); return } authMode(next); dialog.showModal() }
+function openAuth(next='login') { if (!configured) { dialog.showModal(); authMode(next); message('网站账号服务配置尚未完成，请联系管理员处理部署设置。', true); return } authMode(next); dialog.showModal() }
 document.querySelectorAll('[data-open-auth]').forEach(button => button.addEventListener('click', () => openAuth(button.dataset.openAuth)))
 $('#header-account').addEventListener('click', async () => {
   $('#account-dialog').showModal()
-  try { await refreshAccount() } catch { $('#account-state').textContent = '状态暂时不可用'; $('#account-expiry').textContent = '登录状态已保存，请稍后重试'; $('#open-admin').hidden = true }
+  try { await refreshAccount() } catch { renderAccountError() }
 })
 document.querySelectorAll('.dialog-close').forEach(button => button.addEventListener('click', () => closeDialogWithMotion(button.closest('dialog'))))
 document.querySelectorAll('.auth-tab').forEach(button => button.addEventListener('click', () => authMode(button.dataset.authMode)))
@@ -97,14 +141,14 @@ document.addEventListener('keydown', event => {
 })
 matchMedia('(max-width: 800px)').addEventListener('change', () => setMenu(false))
 $('#forgot-button').addEventListener('click', async () => {
-  if (!configured) return message('尚未配置 Supabase。', true)
+  if (!configured) return message('账号服务尚未完成配置，请联系管理员。', true)
   if (!email.value.trim()) return message('请先填写邮箱地址。', true)
   const { error } = await supabase.auth.resetPasswordForEmail(email.value.trim(), { redirectTo: location.href.split('#')[0] })
-  message(error ? error.message : '密码重置链接已发送，请查收邮箱。', Boolean(error))
+  message(error ? userFacingError(error, '密码重置邮件发送失败，请检查邮箱后重试。') : '密码重置链接已发送，请查收邮箱。', Boolean(error))
 })
 form.addEventListener('submit', async event => {
   event.preventDefault(); if (busy) return
-  if (!configured) return message('Supabase 尚未配置。请先设置站点环境变量。', true)
+  if (!configured) return message('账号服务尚未完成配置，请联系管理员。', true)
   busy = true; $('#auth-submit').disabled = true; message('正在处理…')
   try {
     const address = email.value.trim(), secret = password.value
@@ -144,12 +188,12 @@ form.addEventListener('submit', async event => {
       if (!data.user.email_confirmed_at) { pendingEmail = address; authMode('verify'); message('请先验证邮箱。') }
       else { password.value = ''; await refreshAccount(); dialog.close(); $('#account-dialog').showModal() }
     }
-  } catch (error) { message(error.message || '操作未完成，请检查邮箱、密码或验证码。', true) }
+  } catch (error) { message(userFacingError(error, '操作未完成，请检查邮箱、密码或验证码后重试。'), true) }
   finally { busy = false; $('#auth-submit').disabled = false }
 })
 $('#account-logout').addEventListener('click', async () => {
   const { error } = await supabase?.auth.signOut() || { error: null }
-  if (error) { $('#account-state').textContent = `退出失败：${error.message}`; return }
+  if (error) { renderAccountError(`退出失败，${userFacingError(error, '请稍后重试。')}`); return }
   currentUser = null; renderHeaderAccount(); closeDialogWithMotion($('#account-dialog'))
 })
 async function callFunction(name, body) {
@@ -164,10 +208,7 @@ async function refreshAccount() {
   const { data: { user } } = await supabase.auth.getUser(); if (!user) return
   currentUser = user; renderHeaderAccount(); $('#account-email').textContent = user.email
   const status = await callFunction('account-status')
-  $('#account-state').textContent = status.active ? '正常使用' : status.reason === 'pending_approval' ? '待管理员授权' : status.reason === 'expired' ? '已到期' : '已暂停'
-  $('#account-expiry').textContent = status.expires_at ? new Date(status.expires_at).toLocaleString('zh-CN') : status.is_admin ? '管理员账号' : '尚未设置，请联系管理员'
-  $('#account-state').style.color = status.active ? 'var(--lime)' : '#ff9b8c'
-  $('#open-admin').hidden = !status.is_admin
+  renderAccountStatus(status)
 }
 function openPasswordRecovery() {
   passwordRecovery = true
@@ -181,7 +222,7 @@ supabase?.auth.onAuthStateChange((event, session) => {
   if (event === 'PASSWORD_RECOVERY') openPasswordRecovery()
   else if (event === 'SIGNED_IN' && !verifyingWithOtp && session?.user?.user_metadata?.sheetmind_password_pending) openPasswordSetup()
 })
-$('#open-admin').addEventListener('click', () => { $('#account-dialog').close(); $('#admin-dialog').showModal(); loadUsers().catch(() => {}) })
+$('#open-admin').addEventListener('click', async () => { $('#account-dialog').close(); $('#admin-dialog').showModal(); await loadUsers().catch(() => {}) })
 $('#admin-refresh').addEventListener('click', () => { loadUsers().catch(() => {}) })
 $('#admin-search').addEventListener('input', renderUsers)
 $('#admin-rows').addEventListener('click', async event => {
@@ -196,7 +237,7 @@ $('#admin-rows').addEventListener('click', async event => {
   } else if (button.dataset.action === 'revoke') await adminAction({ action:'set_expiry', user_id:user.id, expires_at:null })
   else if (button.dataset.action === 'toggle') await adminAction({ action:user.active ? 'suspend' : 'activate', user_id:user.id })
   else if (button.dataset.action === 'delete') {
-    if (!window.confirm(`确定删除账号 ${user.email} 吗？删除后该账号将无法登录，账号资料也会被移除。`)) return
+    if (!window.confirm(`确定删除账号 ${user.email} 吗？将永久删除登录账号、资料和使用期限。已下载的离线凭据按原有效期失效。`)) return
     await adminAction({ action:'delete', user_id:user.id })
   }
 })
@@ -213,8 +254,9 @@ async function adminAction(payload) {
     status.textContent = payload.action === 'delete' ? '账号已删除。' : payload.action === 'set_expiry' ? payload.expires_at ? '使用期限已保存，启用中的账号已获得使用权限。' : '已撤销授权，该用户需重新设置使用期限。' : '账号状态已保存。恢复账号后仍须具备有效的使用期限。'
     status.classList.remove('error')
   } catch (error) {
-    const errors = { account_protected: '管理员账号受保护。', account_not_found: '账号已不存在，请刷新列表。', account_delete_failed: '删除失败，请稍后重试。' }
-    status.textContent = changed ? `操作已完成，刷新列表失败。${error.message}` : errors[error.message] || error.message
+    const fallback = changed ? '账号操作已完成，但账号列表刷新失败，请点击“刷新列表”重试。' : '账号操作未完成，请稍后重试。'
+    const detail = userFacingError(error, fallback)
+    status.textContent = changed ? `操作已完成，但列表刷新失败。${detail}` : detail
     status.classList.add('error')
   } finally { delete rows.dataset.busy; renderUsers() }
 }
@@ -238,7 +280,7 @@ async function loadUsers() {
     renderUsers()
     return true
   } catch (error) {
-    status.textContent = error.message
+    status.textContent = userFacingError(error, '账号列表读取失败，请稍后重试。')
     status.classList.add('error')
     $('#admin-rows').innerHTML = '<tr><td colspan="5">没有可显示的数据。</td></tr>'
     throw error
@@ -260,9 +302,7 @@ function escapeHtml(value) { return String(value).replace(/[&<>"']/g, char => ({
     await refreshAccount()
     renderHeaderAccount()
   } catch {
-    $('#account-state').textContent = '状态暂时不可用'
-    $('#account-expiry').textContent = '登录状态已保存，请稍后重试'
-    $('#open-admin').hidden = true
+    renderAccountError()
     renderHeaderAccount()
   }
 })()

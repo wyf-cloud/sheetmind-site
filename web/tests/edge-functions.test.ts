@@ -104,6 +104,7 @@ Deno.test('administrator can clear an expiry', async () => {
 for (const [payload, expected] of [
   [{ action: 'promote', user_id: TARGET }, 'invalid_request'],
   [{ action: 'suspend', user_id: 'invalid' }, 'invalid_request'],
+  [{ action: 'delete', user_id: 'invalid' }, 'invalid_request'],
   [{ action: 'list', offset: -1 }, 'invalid_request'],
   [{ action: 'set_expiry', user_id: TARGET, expires_at: '2020-01-01T00:00:00Z' }, 'invalid_expiry'],
   [{ action: 'set_expiry', user_id: TARGET, expires_at: 123 }, 'invalid_expiry'],

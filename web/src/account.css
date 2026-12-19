@@ -1,0 +1,79 @@
+/* Account surfaces own their palette so page accents cannot override text contrast. */
+#account-dialog {
+  --account-ink: #203c33;
+  --account-muted: #56685f;
+  --account-border: #dfe7e2;
+  --account-forest: #193e34;
+  --account-status-ink: #42594e;
+  --account-status-bg: #edf1ee;
+  color-scheme: light;
+  width: 500px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #cfdcd5;
+  border-radius: 22px;
+  background: #fff;
+  color: var(--account-ink);
+  box-shadow: 0 28px 100px #07191159;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  font-family: 'Manrope', 'Noto Sans SC', sans-serif;
+}
+#account-dialog .account-panel { width: 100%; padding: 0; background: #fff; color: var(--account-ink) }
+#account-dialog svg { width: 20px; height: 20px; flex: 0 0 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
+#account-dialog .account-header { position: relative; padding: 28px 32px; background: var(--account-forest); color: #fff }
+#account-dialog .account-brand { display: flex; align-items: center; gap: 9px; padding-right: 48px; color: #d0e6d7; font-size: 14px; font-weight: 600; letter-spacing: .02em }
+#account-dialog .account-brand svg { width: 22px; height: 22px; flex-basis: 22px }
+#account-dialog .dialog-close { position: absolute; display: grid; place-items: center; top: 18px; right: 18px; width: 40px; height: 40px; padding: 0; border: 1px solid #66877b; border-radius: 12px; background: #2d5145; color: #fff; cursor: pointer; transform: none; transition: background .18s ease }
+#account-dialog .dialog-close:hover { background: #406858 }
+#account-dialog .dialog-close svg { width: 18px; height: 18px }
+#account-dialog #account-title { margin: 24px 0 20px; color: #fff; font-size: 28px; font-weight: 700; letter-spacing: -.04em; line-height: 1.35 }
+#account-dialog .account-identity { display: flex; align-items: center; gap: 13px }
+#account-dialog .account-avatar { display: grid; place-items: center; flex: 0 0 46px; width: 46px; height: 46px; border: 1px solid #769484; border-radius: 14px; background: #315646; color: #e9f5e9 }
+#account-dialog .account-avatar svg { width: 24px; height: 24px }
+#account-dialog .account-identity-copy { min-width: 0 }
+#account-dialog #account-role { display: block; margin-bottom: 3px; color: #c4d9cb; font-size: 12px; line-height: 1.5 }
+#account-dialog #account-email { margin: 0; color: #fff; font-size: 15px; font-weight: 600; line-height: 1.6; overflow-wrap: anywhere }
+#account-dialog .account-body { padding: 8px 32px 26px }
+#account-dialog .account-details { margin: 0 }
+#account-dialog .account-detail-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 18px; min-height: 70px; padding: 17px 0; border-bottom: 1px solid var(--account-border) }
+#account-dialog .account-detail-row dt { display: flex; align-items: center; gap: 10px; color: var(--account-muted); font-size: 14px; line-height: 1.6 }
+#account-dialog .account-detail-row dt svg { color: #61766a; width: 18px; height: 18px; flex-basis: 18px }
+#account-dialog .account-detail-row dd { min-width: 0; margin: 0; color: var(--account-ink); font-size: 14px; font-weight: 600; line-height: 1.65; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums }
+#account-dialog .account-status-badge { display: inline-flex; align-items: center; justify-content: center; gap: 7px; max-width: 100%; padding: 5px 11px; border: 1px solid var(--account-status-bg); border-radius: 7px; background: var(--account-status-bg); color: var(--account-status-ink); font-size: 13px; font-weight: 700; line-height: 1.55; text-align: left }
+#account-dialog .account-status-badge::before { content: ''; width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: currentColor }
+#account-dialog[data-state="active"] { --account-status-ink: #17613f; --account-status-bg: #e9f5ed }
+#account-dialog[data-state="pending"] { --account-status-ink: #805411; --account-status-bg: #fff3da }
+#account-dialog[data-state="expired"], #account-dialog[data-state="suspended"], #account-dialog[data-state="error"] { --account-status-ink: #a33536; --account-status-bg: #fceeee }
+#account-dialog .account-guidance { display: flex; align-items: flex-start; gap: 8px; margin: 18px 0 23px; color: var(--account-muted) }
+#account-dialog .account-guidance svg { width: 16px; height: 16px; flex-basis: 16px; margin-top: 2px }
+#account-dialog #account-hint { margin: 0; font-size: 12px; line-height: 1.8; overflow-wrap: anywhere }
+#account-dialog .account-actions { display: grid; gap: 10px }
+#account-dialog .account-actions button { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 46px; margin: 0; padding: 11px 16px; border: 1px solid var(--account-border); border-radius: 10px; font-size: 14px; font-weight: 600; line-height: 1.5; cursor: pointer; box-shadow: none; transition: background .18s ease, border-color .18s ease }
+#account-dialog .account-actions button svg { width: 18px; height: 18px; flex-basis: 18px }
+#account-dialog #open-admin { background: var(--account-forest); border-color: var(--account-forest); color: #fff }
+#account-dialog #open-admin:hover { background: #2c5645; border-color: #2c5645 }
+#account-dialog #account-logout { background: #fff; color: #4b6055 }
+#account-dialog #account-logout:hover { background: #f1f5f2; border-color: #b4c6ba; color: #263f31 }
+#account-dialog :focus-visible { outline: 3px solid #38745a; outline-offset: 3px }
+#account-dialog .account-header :focus-visible { outline-color: #ddedc5 }
+@media (max-width: 560px) {
+  #account-dialog { max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); border-radius: 18px }
+  #account-dialog .account-header { padding: 24px }
+  #account-dialog .account-body { padding: 6px 24px 24px }
+  #account-dialog #account-title { margin-top: 22px; font-size: 26px }
+  #account-dialog .account-detail-row { gap: 12px }
+}
+@media (max-width: 360px) {
+  #account-dialog .account-header { padding: 22px 20px }
+  #account-dialog .account-body { padding: 4px 20px 20px }
+  #account-dialog .account-detail-row { grid-template-columns: 1fr; gap: 9px; padding-block: 16px }
+  #account-dialog .account-detail-row dd { text-align: left; padding-left: 28px }
+}
+@media (prefers-reduced-motion: reduce) {
+  #account-dialog .dialog-close, #account-dialog .account-actions button { transition: none }
+}
