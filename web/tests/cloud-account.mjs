@@ -58,6 +58,20 @@ try{
  check('live RLS and privileges reject self-promotion',Boolean(mutation.error))
  result=await edge('admin-users',adminToken,{action:'list'})
  check('administrator can list the two test accounts',result.status===200&&result.body.users.some(item=>item.id===userId))
+ const deleteEmail=`sheetmind-delete-e2e-${stamp}@example.test`
+ const deleteUser=await admin.auth.admin.createUser({email:deleteEmail,password,email_confirm:true})
+ if(deleteUser.error)throw deleteUser.error
+ const deleteUserId=deleteUser.data.user.id;ids.push(deleteUserId)
+ result=await edge('admin-users',token,{action:'delete',user_id:deleteUserId})
+ check('ordinary user cannot delete an account',result.status===403&&result.body.error==='admin_required')
+ result=await edge('admin-users',adminToken,{action:'delete',user_id:adminId})
+ check('administrator deletion is protected',result.status===400&&result.body.error==='account_protected')
+ result=await edge('admin-users',adminToken,{action:'delete',user_id:deleteUserId})
+ check('administrator can delete a temporary account through the live function',result.status===200&&result.body.ok===true)
+ const removed=await admin.auth.admin.getUserById(deleteUserId)
+ const removedProfile=await admin.from('account_profiles').select('user_id').eq('user_id',deleteUserId).maybeSingle()
+ check('deletion removes only the temporary Auth account and its profile',Boolean(removed.error)&&!removedProfile.error&&!removedProfile.data)
+ ids.splice(ids.indexOf(deleteUserId),1)
  result=await edge('admin-users',adminToken,{action:'suspend',user_id:adminId})
  check('administrator self-suspension is blocked',result.status===400&&result.body.error==='self_protection')
  for(const [action,expiry,active,reason] of [['suspend',null,false,'suspended'],['activate',null,false,'pending_approval'],['set_expiry',new Date(Date.now()+3600000).toISOString(),true,'active'],['set_expiry',null,false,'pending_approval']]){
