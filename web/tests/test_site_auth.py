@@ -23,7 +23,10 @@ def run_case(browser, name, setup, actions):
  context=browser.new_context(viewport={'width':1280,'height':900})
  page=context.new_page()
  page.on('pageerror',lambda err: state['page_errors'].append(str(err)))
- page.on('dialog',lambda dialog: dialog.dismiss() if state.get('cancel_delete') else dialog.accept())
+ def unexpected_dialog(dialog):
+  state['page_errors'].append('Unexpected browser dialog: '+dialog.type)
+  dialog.dismiss()
+ page.on('dialog',unexpected_dialog)
  def fulfill(route,status=200,body=None):
   route.fulfill(status=status,content_type='application/json',body=json.dumps(body or {}))
  def intercept(route):
@@ -123,10 +126,51 @@ def test_admin(state,p):
  assert revoke.inner_text()=='已撤销' and revoke.is_enabled()
  p.locator('button[data-action="toggle"][data-id="22222222-2222-4222-8222-222222222222"]').click(); p.wait_for_timeout(200); assert state['users'][1]['active'] is False
  assert '已暂停' in p.locator('#admin-rows').inner_text()
- state['cancel_delete']=True; before=len(state['admin_requests']); p.locator('button[data-action="delete"][data-id="22222222-2222-4222-8222-222222222222"]').click(); assert len(state['admin_requests'])==before
- state['cancel_delete']=False; state['invalid_delete']=True; p.locator('button[data-action="delete"][data-id="22222222-2222-4222-8222-222222222222"]').click(); p.locator('#admin-message').get_by_text('请求参数无效').wait_for(); assert 'invalid_request' not in p.locator('#admin-message').inner_text(); assert any(u['id']=='22222222-2222-4222-8222-222222222222' for u in state['users'])
- state['invalid_delete']=False; state['delete_error']=True; p.locator('button[data-action="delete"][data-id="22222222-2222-4222-8222-222222222222"]').click(); p.locator('#admin-message').get_by_text('账号删除失败').wait_for(); assert p.locator('button[data-action="delete"][data-id="22222222-2222-4222-8222-222222222222"]').is_visible()
- state['delete_error']=False; p.locator('button[data-action="delete"][data-id="22222222-2222-4222-8222-222222222222"]').click(); p.locator('#admin-message').get_by_text('账号已删除').wait_for(); assert not any(u['id']=='22222222-2222-4222-8222-222222222222' for u in state['users']); assert any(request['body'].get('action')=='delete' and request['body'].get('user_id')=='22222222-2222-4222-8222-222222222222' for request in state['admin_requests'])
+ delete_button=p.locator('button[data-action="delete"][data-id="22222222-2222-4222-8222-222222222222"]')
+ confirmation=p.locator('#delete-account-dialog')
+ cancel=confirmation.get_by_role('button',name='取消')
+ confirm=confirmation.get_by_role('button',name='删除账号')
+ def open_confirmation():
+  delete_button.click()
+  confirmation.wait_for(state='visible',timeout=3000)
+  confirmation.evaluate('el => Promise.all(el.getAnimations().map(a => a.finished))')
+  assert confirmation.evaluate('el => el.matches(":modal")')
+  assert cancel.evaluate('el => el === document.activeElement')
+  assert p.locator('#delete-account-email').inner_text()=='sample@example.test'
+  assert confirmation.get_attribute('aria-labelledby')=='delete-account-title'
+  assert p.locator('#delete-account-description').is_visible()
+  box=confirmation.bounding_box()
+  viewport=p.viewport_size
+  for start,dimension in [('x','width'),('y','height')]:
+   assert box[start]>=0 and abs(box[start]+box[dimension]/2-viewport[dimension]/2)<1, box
+  assert confirmation.evaluate('el => el.scrollWidth <= el.clientWidth')
+
+ before=len(state['admin_requests'])
+ for width,height,action in [(1280,900,'cancel'),(390,844,'Escape'),(320,480,'Enter')]:
+  p.set_viewport_size({'width':width,'height':height})
+  open_confirmation()
+  if action=='cancel': cancel.click()
+  else: p.keyboard.press(action)
+  confirmation.wait_for(state='hidden',timeout=2000)
+  assert p.locator('#admin-dialog').is_visible() and delete_button.evaluate('el => el === document.activeElement')
+  assert len(state['admin_requests'])==before
+
+ p.set_viewport_size({'width':1280,'height':900})
+ for flag,expected_error in [('invalid_delete','请求参数无效'),('delete_error','账号删除失败')]:
+  state[flag]=True
+  open_confirmation()
+  confirm.click()
+  p.locator('#admin-message').get_by_text(expected_error).wait_for()
+  assert 'invalid_request' not in p.locator('#admin-message').inner_text()
+  assert delete_button.is_visible() and any(u['id']==delete_button.get_attribute('data-id') for u in state['users'])
+  state[flag]=False
+
+ open_confirmation()
+ confirm.click()
+ p.locator('#admin-message').get_by_text('账号已删除').wait_for()
+ assert not any(u['id']=='22222222-2222-4222-8222-222222222222' for u in state['users'])
+ deletions=[r['body']['user_id'] for r in state['admin_requests'] if r['body'].get('action')=='delete']
+ assert deletions==['22222222-2222-4222-8222-222222222222']*3, deletions
  assert len(state['admin_requests'])>=5 and all(x['authorization']=='Bearer '+ACCESS_TOKEN for x in state['admin_requests']), state['admin_requests']
 def test_expired(state,p):
  state['expired']=True; open_login(state,p); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-password').fill('Password123!'); p.locator('#auth-submit').click(); p.locator('#account-dialog').wait_for(state='visible'); assert p.locator('#account-state').inner_text()=='已到期'
@@ -152,5 +196,6 @@ with sync_playwright() as pw:
  browser.close()
 print(json.dumps(results,ensure_ascii=False,indent=2))
 if any(x['result']!='PASS' for x in results): raise SystemExit(1)
-(ROOT/'artifacts/verification').mkdir(parents=True,exist_ok=True)
-(ROOT/'artifacts/verification/site-auth-regression.json').write_text(json.dumps(results,ensure_ascii=False,indent=2),encoding='utf-8')
+report=Path(os.environ.get('SHEETMIND_AUTH_RESULTS_PATH',str(ROOT/'artifacts/verification/site-auth-regression.json')))
+report.parent.mkdir(parents=True,exist_ok=True)
+report.write_text(json.dumps(results,ensure_ascii=False,indent=2),encoding='utf-8')

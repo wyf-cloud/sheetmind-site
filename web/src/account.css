@@ -77,3 +77,58 @@
 @media (prefers-reduced-motion: reduce) {
   #account-dialog .dialog-close, #account-dialog .account-actions button { transition: none }
 }
+
+/* The confirmation sits above the account list, not inside its scroll area. */
+#delete-account-dialog {
+  position: fixed;
+  inset: 0;
+  width: 440px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #dfe7e2;
+  border-radius: 18px;
+  background: #fff;
+  color: #203c33;
+  color-scheme: light;
+  box-shadow: 0 24px 80px #07191140;
+}
+#delete-account-dialog::backdrop {
+  background: rgb(16 27 28 / 48%);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+.delete-confirm-card { padding: clamp(20px, 6vw, 28px); text-align: left }
+.delete-confirm-heading { display: flex; align-items: center; gap: 12px }
+.delete-confirm-heading svg { width: 40px; height: 40px; padding: 9px; border-radius: 12px; background: #fceeee; color: #a33b35 }
+.delete-confirm-heading h2 { margin: 0; color: inherit; font-size: 21px; font-weight: 700; line-height: 1.4 }
+#delete-account-email { margin: 20px 0 6px; color: inherit; font-size: 16px; font-weight: 700; line-height: 1.5; overflow-wrap: anywhere }
+#delete-account-description { margin: 0; color: #56685f; font-size: 14px; line-height: 1.8 }
+.delete-confirm-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px }
+.delete-confirm-actions button {
+  min-width: 96px;
+  min-height: 44px;
+  padding: 10px 18px;
+  border: 1px solid #d6dfd5;
+  border-radius: 10px;
+  background: #f6f8f3;
+  color: #39473d;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.delete-confirm-actions button:hover { border-color: #b9c8b8; background: #edf1e9 }
+.delete-confirm-actions [value="delete"] { border-color: #a33b35; background: #a33b35; color: #fff }
+.delete-confirm-actions [value="delete"]:hover { border-color: #842f2a; background: #842f2a }
+.delete-confirm-actions :focus-visible { outline: 3px solid #38745a; outline-offset: 3px }
+@media (max-width: 480px) {
+  .delete-confirm-actions button { flex: 1; min-width: 0; padding-inline: 8px }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #delete-account-dialog[open], #delete-account-dialog[open]:not(.is-closing)::backdrop { animation: veil .18s ease both }
+  #delete-account-dialog.is-closing { animation: dialog-out .18s ease both }
+  .delete-confirm-actions button { transition: background .18s ease, border-color .18s ease }
+}

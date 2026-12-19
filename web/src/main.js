@@ -225,6 +225,25 @@ supabase?.auth.onAuthStateChange((event, session) => {
 $('#open-admin').addEventListener('click', async () => { $('#account-dialog').close(); $('#admin-dialog').showModal(); await loadUsers().catch(() => {}) })
 $('#admin-refresh').addEventListener('click', () => { loadUsers().catch(() => {}) })
 $('#admin-search').addEventListener('input', renderUsers)
+
+const deleteDialog = $('#delete-account-dialog')
+deleteDialog.addEventListener('submit', event => {
+  event.preventDefault()
+  // A second click during the exit animation must not change the first choice.
+  if (!deleteDialog.open || deleteDialog.classList.contains('is-closing')) return
+  deleteDialog.returnValue = event.submitter?.value === 'delete' ? 'delete' : 'cancel'
+  closeDialogWithMotion(deleteDialog)
+})
+function confirmAccountDeletion(user) {
+  if (deleteDialog.open) return false
+  $('#delete-account-email').textContent = user.email
+  deleteDialog.returnValue = 'cancel'
+  return new Promise(resolve => {
+    deleteDialog.addEventListener('close', () => resolve(deleteDialog.returnValue === 'delete'), { once: true })
+    deleteDialog.showModal()
+  })
+}
+
 $('#admin-rows').addEventListener('click', async event => {
   const button = event.target.closest('[data-action]'); if (!button) return
   const user = profiles.find(item => item.id === button.dataset.id); if (!user) return
@@ -246,7 +265,7 @@ $('#admin-rows').addEventListener('click', async event => {
     await adminAction({ action:'set_expiry', user_id:user.id, expires_at:null })
   } else if (button.dataset.action === 'toggle') await adminAction({ action:user.active ? 'suspend' : 'activate', user_id:user.id })
   else if (button.dataset.action === 'delete') {
-    if (!window.confirm(`确定删除账号 ${user.email} 吗？将永久删除登录账号、资料和使用期限。已下载的离线凭据按原有效期失效。`)) return
+    if (!await confirmAccountDeletion(user)) return
     await adminAction({ action:'delete', user_id:user.id })
   }
 })

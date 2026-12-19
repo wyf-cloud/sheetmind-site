@@ -127,6 +127,22 @@
     </div>
   </dialog>
   <dialog class="admin-dialog" id="admin-dialog"><div class="admin-shell"><div class="admin-head"><div><span class="section-index">SHEETMIND / ADMIN</span><h2>账号管理</h2></div><button class="dialog-close" aria-label="关闭">×</button></div><div class="admin-toolbar"><input id="admin-search" type="search" placeholder="搜索邮箱"/><button class="button button-light" id="admin-refresh">刷新列表</button></div><div class="admin-message" id="admin-message" role="status"></div><div class="admin-table-wrap"><table><thead><tr><th>邮箱</th><th>创建时间</th><th>使用期限</th><th>状态</th><th>管理</th></tr></thead><tbody id="admin-rows"><tr><td colspan="5">加载账号列表…</td></tr></tbody></table></div><p class="admin-note">新注册用户默认待授权。选择未来的截止时间并点击“保存期限”后生效。恢复账号不会自动授予期限，撤销授权会清除期限。变更在插件下次联网校验时生效，离线凭据最长保留 72 小时且不超过原截止时间。删除将永久移除登录账号及相关资料，管理员账号受保护。</p></div></dialog>
+  <dialog id="delete-account-dialog" aria-labelledby="delete-account-title" aria-describedby="delete-account-email delete-account-description">
+    <form class="delete-confirm-card" method="dialog">
+      <div class="delete-confirm-heading">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 6h18M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M5 6l1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13m-9 4v7m4-7v7"/>
+        </svg>
+        <h2 id="delete-account-title">确认删除账号？</h2>
+      </div>
+      <p id="delete-account-email" dir="auto"></p>
+      <p id="delete-account-description">登录账号、资料和使用期限将被永久删除。已下载的离线凭据仍按原有效期失效。</p>
+      <div class="delete-confirm-actions">
+        <button type="submit" value="cancel" autofocus>取消</button>
+        <button type="submit" value="delete">删除账号</button>
+      </div>
+    </form>
+  </dialog>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>
