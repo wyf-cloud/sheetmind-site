@@ -69,6 +69,9 @@ def run_case(browser, name, setup, actions):
  return state
 
 def open_login(state,p): p.locator('[data-open-auth="login"]').first.click()
+def test_auth_dialog_close(state,p):
+ open_login(state,p); dialog=p.locator('#auth-dialog'); assert dialog.evaluate('(e)=>e.open'); p.locator('#auth-dialog .dialog-close').click(); assert not dialog.evaluate('(e)=>e.open')
+
 def test_signup(state,p):
  p.locator('[data-open-auth="signup"]').first.click(); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-password').fill('Password123!'); p.locator('#auth-submit').click(); p.locator('#otp-wrap').wait_for(state='visible'); assert '验证邮件已发送' in p.locator('#auth-message').inner_text(); p.locator('#auth-otp').fill('123456'); p.locator('#auth-submit').click(); p.locator('#account-dialog').wait_for(state='visible'); assert p.locator('#account-email').inner_text()=='person@example.test'
 def test_otp_failure(state,p):
@@ -95,7 +98,7 @@ def test_expired(state,p):
 def test_password_recovery(state,p):
  p.evaluate('(value)=>localStorage.setItem("sb-fixture-auth-token",JSON.stringify(value))', session(make_user())); p.goto(BASE+'?recovery=1#type=recovery',wait_until='domcontentloaded'); p.locator('#auth-dialog').wait_for(state='visible',timeout=10000); p.locator('#auth-title').get_by_text('设置新密码').wait_for(timeout=10000); assert p.locator('#auth-password').is_visible(); assert p.locator('#auth-email').is_disabled(); p.locator('#auth-password').fill('updated-password-123'); p.locator('#auth-submit').click(); p.locator('#auth-message').get_by_text('密码已更新').wait_for(timeout=10000); assert state['password_updated']; assert not p.locator('#auth-email').is_disabled(); assert p.locator('#auth-password').get_attribute('autocomplete')=='current-password'
 
-cases=[('signup_success',lambda s,p:None,test_signup),('otp_failure',lambda s,p:None,test_otp_failure),('duplicate',lambda s,p:None,test_duplicate),('forgot_password',lambda s,p:None,test_forgot),('unverified_login',lambda s,p:None,test_unverified),('normal_user',lambda s,p:None,test_normal),('admin_controls',lambda s,p:None,test_admin),('password_update',lambda s,p:None,test_password_recovery),('expired_account',lambda s,p:None,test_expired)]
+cases=[('auth_dialog_close',lambda s,p:None,test_auth_dialog_close),('signup_success',lambda s,p:None,test_signup),('otp_failure',lambda s,p:None,test_otp_failure),('duplicate',lambda s,p:None,test_duplicate),('forgot_password',lambda s,p:None,test_forgot),('unverified_login',lambda s,p:None,test_unverified),('normal_user',lambda s,p:None,test_normal),('admin_controls',lambda s,p:None,test_admin),('password_update',lambda s,p:None,test_password_recovery),('expired_account',lambda s,p:None,test_expired)]
 with sync_playwright() as pw:
  browser_path=os.environ.get('SHEETMIND_CHROME_PATH') or shutil.which('google-chrome') or shutil.which('chromium') or (r'C:\Program Files\Google\Chrome\Application\chrome.exe' if os.name=='nt' else None)
  browser=pw.chromium.launch(headless=True,**({'executable_path':browser_path} if browser_path else {}))
