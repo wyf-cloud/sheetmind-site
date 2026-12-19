@@ -84,7 +84,7 @@ where p.user_id=u.id
 ```powershell
 .\build\Build-Preview.ps1 `
  -CertificateThumbprint CERTIFICATE_THUMBPRINT `
- -PackageVersion 0.1.19 `
+ -PackageVersion 0.1.20 `
  -SupabaseUrl https://tyxjzwncrsutledqsygb.supabase.co `
  -SupabaseAnonKey PUBLIC_ANON_KEY
 ```
