@@ -32,7 +32,7 @@ def run_case(browser, name, setup, actions):
   try: data=json.loads(req.post_data or '{}')
   except: data={}
   if '/auth/v1/signup' in url:
-   if state.get('duplicate'): return fulfill(route,422,{'code':'user_already_exists','msg':'User already registered'})
+   if state.get('duplicate'): return fulfill(route,200,{'id':'user-1','email':data.get('email'),'email_confirmed_at':VERIFIED,'identities':[]})
    return fulfill(route,200,{'id':'user-1','email':data.get('email'),'confirmation_sent_at':VERIFIED})
   if '/auth/v1/verify' in url:
    if data.get('token')!='123456': return fulfill(route,400,{'code':'otp_expired','msg':'Token has expired or is invalid'})
@@ -86,7 +86,7 @@ def test_password_mismatch(state,p):
  p.locator('[data-open-auth="signup"]').first.click(); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-submit').click(); p.locator('#otp-wrap').wait_for(state='visible'); p.locator('#auth-password').fill('Password123!'); p.locator('#auth-password-confirm').fill('Password124!'); p.locator('#auth-otp').fill('123456'); p.locator('#auth-submit').click(); assert '两次输入的密码不一致' in p.locator('#auth-message').inner_text()
 
 def test_duplicate(state,p):
- state['duplicate']=True; p.locator('[data-open-auth="signup"]').first.click(); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-submit').click(); p.locator('#auth-message').get_by_text('User already registered').wait_for(); assert not p.locator('#otp-wrap').is_visible()
+ state['duplicate']=True; p.locator('[data-open-auth="signup"]').first.click(); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-submit').click(); p.locator('#auth-message').get_by_text('该帐户已被注册').wait_for(); assert not p.locator('#otp-wrap').is_visible(); assert p.evaluate('(key)=>localStorage.getItem(key)', 'sheetmind.pending-signup-email') is None
 def test_forgot(state,p):
  open_login(state,p); p.locator('#auth-email').fill('person@example.test'); p.locator('#forgot-button').click(); p.locator('#auth-message').get_by_text('密码重置链接已发送').wait_for(); assert p.locator('#auth-message').get_attribute('class').find('error')<0
 def test_unverified(state,p):

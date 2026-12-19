@@ -18,6 +18,11 @@ function renderHeaderAccount() {
 }
 $('#year').textContent = new Date().getFullYear()
 function message(text, error = false) { const node = $('#auth-message'); node.textContent = text; node.classList.toggle('error', error) }
+function isAlreadyRegisteredError(error) {
+  const code = String(error?.code || '').toLowerCase()
+  const detail = String(error?.message || error?.msg || '').toLowerCase()
+  return ['user_already_exists', 'user_already_registered'].includes(code) || /user already registered|already exists/.test(detail)
+}
 const passwordEye = '<svg class="password-eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg>'
 const passwordEyeOff = '<svg class="password-eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 6.2A10.5 10.5 0 0 1 12 6c6.5 0 10 6 10 6a17.8 17.8 0 0 1-3.1 3.8M6.1 6.8C3.5 8.4 2 12 2 12s3.5 6 10 6c1.3 0 2.5-.2 3.5-.6"/></svg>'
 function setPasswordVisibility(input, toggle) {
@@ -104,11 +109,16 @@ form.addEventListener('submit', async event => {
   try {
     const address = email.value.trim(), secret = password.value
     if (mode === 'signup') {
+      const signupPassword = `${crypto.randomUUID()}-SheetMind!`
+      const { data, error } = await supabase.auth.signUp({ email: address, password: signupPassword, options: { data: { sheetmind_password_pending: true } } })
+      if (error) {
+        if (isAlreadyRegisteredError(error)) throw new Error('该帐户已被注册，请直接登录。')
+        throw error
+      }
+      if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) throw new Error('该帐户已被注册，请直接登录。')
       pendingEmail = address
       localStorage.setItem('sheetmind.pending-signup-email', address)
-      pendingSignupPassword = `${crypto.randomUUID()}-SheetMind!`
-      const { error } = await supabase.auth.signUp({ email: address, password: pendingSignupPassword, options: { data: { sheetmind_password_pending: true } } })
-      if (error) throw error
+      pendingSignupPassword = signupPassword
       password.value = ''; authMode('verify'); message('验证邮件已发送，请填写邮件中的验证码或点击邮件中的验证链接。')
     } else if (mode === 'verify') {
       if (secret !== passwordConfirm.value) throw new Error('两次输入的密码不一致，请重新输入。')
