@@ -295,6 +295,8 @@ body { background: var(--bg); color: var(--ink) }
 .auth-message,.admin-message { color: #3d6335 }
 .admin-shell,.account-panel { background: #fff; color: #26332b }
 .admin-toolbar button,.admin-row-actions button { color: #32452c; border-color: #d6dfd5; background: #f6f8f3 }
+.admin-row-actions .admin-danger { color: #a33b35; border-color: #e7b6b1; background: #fff8f7 }
+.admin-row-actions .admin-danger:hover { color: #fff; border-color: #a33b35; background: #a33b35 }
 .admin-table-wrap th { background: #f2f5ef; color: #45534a }
 .admin-table-wrap td { border-color: #e1e7de; color: #3f4e44 }
 .admin-note { color: #627067 }

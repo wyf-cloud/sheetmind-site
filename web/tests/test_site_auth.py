@@ -6,8 +6,9 @@ ROOT=Path(__file__).resolve().parents[2]
 BASE=os.environ.get('SHEETMIND_AUTH_TEST_URL','http://127.0.0.1:4174/')
 VERIFIED='2026-12-01T00:00:00Z'
 USERS=[
- {'id':'user-1','email':'person@example.test','active':True,'expires_at':None,'created_at':'2026-11-20T12:00:00Z'},
- {'id':'user-2','email':'sample@example.test','active':False,'expires_at':'2027-01-01T00:00:00Z','created_at':'2026-11-21T12:00:00Z'}]
+ {'id':'user-1','email':'person@example.test','active':True,'expires_at':None,'created_at':'2026-11-20T12:00:00Z','confirmed':True},
+ {'id':'user-2','email':'sample@example.test','active':False,'expires_at':'2027-01-01T00:00:00Z','created_at':'2026-11-21T12:00:00Z','confirmed':True},
+ {'id':'user-3','email':'unverified@example.test','active':True,'expires_at':None,'created_at':'2026-12-19T12:00:00Z','confirmed':False}]
 def jwt(sub='user-1'):
  payload={'sub':sub,'exp':int(time.time())+3600,'email':'person@example.test','role':'authenticated'}
  part=base64.urlsafe_b64encode(json.dumps(payload,separators=(',',':')).encode()).decode().rstrip('=')
@@ -23,6 +24,7 @@ def run_case(browser, name, setup, actions):
  context=browser.new_context(viewport={'width':1280,'height':900})
  page=context.new_page()
  page.on('pageerror',lambda err: state['page_errors'].append(str(err)))
+ page.on('dialog',lambda dialog: dialog.dismiss() if state.get('cancel_delete') else dialog.accept())
  def fulfill(route,status=200,body=None):
   route.fulfill(status=status,content_type='application/json',body=json.dumps(body or {}))
  def intercept(route):
@@ -49,13 +51,16 @@ def run_case(browser, name, setup, actions):
    return fulfill(route,200,{'active':state['is_admin'] or not state.get('pending',False) and not state.get('expired',False),'expires_at':'2020-01-01T00:00:00Z' if state.get('expired') else None if state.get('pending') or state['is_admin'] else '2027-01-01T00:00:00Z','is_admin':state['is_admin'],'reason':'pending_approval' if state.get('pending') else 'expired' if state.get('expired') else 'active'})
   if '/functions/v1/admin-users' in url:
    state['admin_requests'].append({'body':data,'authorization':req.headers.get('authorization')})
-   if data.get('action')=='list': return fulfill(route,200,{'users':state['users']})
+   if data.get('action')=='list': return fulfill(route,200,{'users':[u for u in state['users'] if u.get('confirmed',True)]})
    target=next((u for u in state['users'] if u['id']==data.get('user_id')),None)
    if target:
     action=data.get('action')
     if action=='suspend':target['active']=False
     elif action=='activate':target['active']=True
     elif action=='set_expiry':target['expires_at']=data.get('expires_at')
+    elif action=='delete':
+     if state.get('delete_error'): return fulfill(route,503,{'error':'account_delete_failed'})
+     state['users'].remove(target)
    return fulfill(route,200,{'ok':True})
   return route.continue_()
  page.route('https://fixture.supabase.test/**',intercept)
@@ -92,7 +97,9 @@ def test_normal(state,p):
  p.reload(wait_until='domcontentloaded'); assert p.locator('#header-account').is_visible(); assert not p.locator('#account-dialog').evaluate('(e)=>e.open')
  p.locator('#header-account').click(); assert p.locator('#account-email').inner_text()=='person@example.test'; p.locator('#account-logout').click(); p.locator('#account-dialog').wait_for(state='hidden'); assert p.locator('#header-login').is_visible(); assert p.locator('#header-signup').is_visible(); assert p.locator('#header-account').evaluate('(e)=>e.hidden')
 def test_admin(state,p):
- state['is_admin']=True; open_login(state,p); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-password').fill('Password123!'); p.locator('#auth-submit').click(); p.locator('#account-dialog').wait_for(state='visible'); assert p.locator('#open-admin').inner_text()=='管理员设置 ↗'; p.locator('#open-admin').click(); p.locator('#admin-rows tr').nth(1).wait_for(); assert p.locator('#admin-rows tr').count()==2
+ state['is_admin']=True; open_login(state,p); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-password').fill('Password123!'); p.locator('#auth-submit').click(); p.locator('#account-dialog').wait_for(state='visible'); p.locator('#open-admin').click(); p.locator('#admin-rows tr').nth(1).wait_for(); assert p.locator('#admin-rows tr').count()==2
+ assert 'unverified@example.test' not in p.locator('#admin-rows').inner_text()
+ assert p.locator('#open-admin').inner_text()=='管理员设置 ↗'
  p.locator('#admin-search').fill('sample@'); assert p.locator('#admin-rows tr').count()==1
  expiry=p.locator('[data-expiry="user-2"]'); expiry.fill('2027-02-03T04:05'); expected=p.evaluate("new Date('2027-02-03T04:05').toISOString()"); p.locator('button[data-action="save"][data-id="user-2"]').click(); p.wait_for_timeout(200); assert state['users'][1]['expires_at']==expected, (state['users'][1]['expires_at'],expected)
  p.locator('button[data-action="toggle"][data-id="user-2"]').click(); p.wait_for_timeout(200); assert state['users'][1]['active'] is True
@@ -100,6 +107,9 @@ def test_admin(state,p):
  p.locator('button[data-action="revoke"][data-id="user-2"]').click(); p.wait_for_timeout(200); assert state['users'][1]['expires_at'] is None; assert '待管理员授权' in p.locator('#admin-rows').inner_text()
  p.locator('button[data-action="toggle"][data-id="user-2"]').click(); p.wait_for_timeout(200); assert state['users'][1]['active'] is False
  assert '已暂停' in p.locator('#admin-rows').inner_text()
+ state['cancel_delete']=True; before=len(state['admin_requests']); p.locator('button[data-action="delete"][data-id="user-2"]').click(); assert len(state['admin_requests'])==before
+ state['cancel_delete']=False; state['delete_error']=True; p.locator('button[data-action="delete"][data-id="user-2"]').click(); p.locator('#admin-message').get_by_text('删除失败').wait_for(); assert p.locator('button[data-action="delete"][data-id="user-2"]').is_visible()
+ state['delete_error']=False; p.locator('button[data-action="delete"][data-id="user-2"]').click(); p.locator('#admin-message').get_by_text('账号已删除').wait_for(); assert not any(u['id']=='user-2' for u in state['users'])
  assert len(state['admin_requests'])>=5 and all(x['authorization']=='Bearer '+ACCESS_TOKEN for x in state['admin_requests']), state['admin_requests']
 def test_expired(state,p):
  state['expired']=True; open_login(state,p); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-password').fill('Password123!'); p.locator('#auth-submit').click(); p.locator('#account-dialog').wait_for(state='visible'); assert p.locator('#account-state').inner_text()=='已到期'

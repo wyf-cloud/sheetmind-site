@@ -171,13 +171,13 @@ supabase?.auth.onAuthStateChange((event, session) => {
   if (event === 'PASSWORD_RECOVERY') openPasswordRecovery()
   else if (event === 'SIGNED_IN' && !verifyingWithOtp && session?.user?.user_metadata?.sheetmind_password_pending) openPasswordSetup()
 })
-$('#open-admin').addEventListener('click', async () => { $('#account-dialog').close(); $('#admin-dialog').showModal(); await loadUsers() })
-$('#admin-refresh').addEventListener('click', loadUsers)
+$('#open-admin').addEventListener('click', () => { $('#account-dialog').close(); $('#admin-dialog').showModal(); loadUsers().catch(() => {}) })
+$('#admin-refresh').addEventListener('click', () => { loadUsers().catch(() => {}) })
 $('#admin-search').addEventListener('input', renderUsers)
 $('#admin-rows').addEventListener('click', async event => {
   const button = event.target.closest('[data-action]'); if (!button) return
   const user = profiles.find(item => item.id === button.dataset.id); if (!user) return
-  if (button.disabled) return
+  if (button.disabled || $('#admin-rows').dataset.busy === 'true') return
   if (button.dataset.action === 'save') {
     const input = $(`[data-expiry="${CSS.escape(user.id)}"]`)
     if (!input.value || !Number.isFinite(new Date(input.value).getTime()) || new Date(input.value).getTime() <= Date.now()) { $('#admin-message').textContent='请选择未来的使用截止时间后保存。'; $('#admin-message').classList.add('error'); return }
@@ -185,12 +185,58 @@ $('#admin-rows').addEventListener('click', async event => {
     await adminAction({ action:'set_expiry', user_id:user.id, expires_at:expires })
   } else if (button.dataset.action === 'revoke') await adminAction({ action:'set_expiry', user_id:user.id, expires_at:null })
   else if (button.dataset.action === 'toggle') await adminAction({ action:user.active ? 'suspend' : 'activate', user_id:user.id })
+  else if (button.dataset.action === 'delete') {
+    if (!window.confirm(`确定删除账号 ${user.email} 吗？删除后该账号将无法登录，账号资料也会被移除。`)) return
+    await adminAction({ action:'delete', user_id:user.id })
+  }
 })
-async function adminAction(payload) { const status = $('#admin-message'); try { await callFunction('admin-users', payload); await loadUsers(); status.textContent=payload.action==='set_expiry' ? payload.expires_at ? '使用期限已保存，启用中的账号已获得使用权限。' : '已撤销授权，该用户需重新设置使用期限。' : '账号状态已保存。恢复账号后仍须具备有效的使用期限。'; status.classList.remove('error') } catch(error) { status.textContent=error.message; status.classList.add('error') } }
-async function loadUsers() { const status=$('#admin-message'); status.textContent='正在读取账号…'; try { const loaded=[]; let offset=0; do { const result=await callFunction('admin-users',{action:'list',offset}); loaded.push(...(result.users || [])); const next=result.next_offset; if(next == null) break; if(!Number.isSafeInteger(next) || next<=offset) throw new Error('账号分页响应无效。'); offset=next } while(true); profiles=loaded; status.textContent=`共 ${profiles.length} 个账号`; status.classList.remove('error'); renderUsers() } catch(error) { status.textContent=error.message; status.classList.add('error'); $('#admin-rows').innerHTML='<tr><td colspan="5">没有可显示的数据。</td></tr>' } }
+async function adminAction(payload) {
+  const status = $('#admin-message'), rows = $('#admin-rows')
+  rows.dataset.busy = 'true'
+  rows.querySelectorAll('button').forEach(button => { button.disabled = true })
+  let changed = false
+  try {
+    await callFunction('admin-users', payload)
+    changed = true
+    if (payload.action === 'delete') { profiles = profiles.filter(user => user.id !== payload.user_id); renderUsers() }
+    await loadUsers()
+    status.textContent = payload.action === 'delete' ? '账号已删除。' : payload.action === 'set_expiry' ? payload.expires_at ? '使用期限已保存，启用中的账号已获得使用权限。' : '已撤销授权，该用户需重新设置使用期限。' : '账号状态已保存。恢复账号后仍须具备有效的使用期限。'
+    status.classList.remove('error')
+  } catch (error) {
+    const errors = { account_protected: '管理员账号受保护。', account_not_found: '账号已不存在，请刷新列表。', account_delete_failed: '删除失败，请稍后重试。' }
+    status.textContent = changed ? `操作已完成，刷新列表失败。${error.message}` : errors[error.message] || error.message
+    status.classList.add('error')
+  } finally { delete rows.dataset.busy; renderUsers() }
+}
+async function loadUsers() {
+  const status = $('#admin-message')
+  status.textContent = '正在读取账号…'
+  try {
+    const loaded = []
+    let offset = 0
+    do {
+      const result = await callFunction('admin-users', { action: 'list', offset })
+      loaded.push(...(result.users || []))
+      const next = result.next_offset
+      if (next == null) break
+      if (!Number.isSafeInteger(next) || next <= offset) throw new Error('账号分页响应无效。')
+      offset = next
+    } while (true)
+    profiles = loaded
+    status.textContent = `共 ${profiles.length} 个账号`
+    status.classList.remove('error')
+    renderUsers()
+    return true
+  } catch (error) {
+    status.textContent = error.message
+    status.classList.add('error')
+    $('#admin-rows').innerHTML = '<tr><td colspan="5">没有可显示的数据。</td></tr>'
+    throw error
+  }
+}
 function renderUsers() {
   const query=$('#admin-search').value.trim().toLowerCase(), users=profiles.filter(user=>user.email.toLowerCase().includes(query))
-  $('#admin-rows').innerHTML=users.length ? users.map(user=>`<tr><td>${escapeHtml(user.email)}</td><td>${escapeHtml(new Date(user.created_at).toLocaleDateString('zh-CN'))}</td><td><input class="admin-expiry" type="datetime-local" data-expiry="${escapeHtml(user.id)}" value="${user.expires_at ? escapeHtml(toLocalInput(user.expires_at)) : ''}" ${user.is_admin ? 'disabled' : ''} aria-label="${escapeHtml(user.email)} 使用期限"></td><td>${!user.active ? '已暂停' : user.is_admin ? '管理员' : !user.expires_at ? '待管理员授权' : new Date(user.expires_at).getTime() <= Date.now() ? '已到期' : '已授权'}</td><td><div class="admin-row-actions">${user.is_admin ? '<span>管理员账号</span>' : `<button data-action="save" data-id="${escapeHtml(user.id)}">保存期限</button><button data-action="toggle" data-id="${escapeHtml(user.id)}">${user.active ? '暂停' : '恢复'}</button><button data-action="revoke" data-id="${escapeHtml(user.id)}" ${!user.expires_at ? 'disabled' : ''}>撤销授权</button>`}</div></td></tr>`).join('') : '<tr><td colspan="5">没有匹配的账号。</td></tr>'
+  $('#admin-rows').innerHTML=users.length ? users.map(user=>`<tr><td>${escapeHtml(user.email)}</td><td>${escapeHtml(new Date(user.created_at).toLocaleDateString('zh-CN'))}</td><td><input class="admin-expiry" type="datetime-local" data-expiry="${escapeHtml(user.id)}" value="${user.expires_at ? escapeHtml(toLocalInput(user.expires_at)) : ''}" ${user.is_admin ? 'disabled' : ''} aria-label="${escapeHtml(user.email)} 使用期限"></td><td>${!user.active ? '已暂停' : user.is_admin ? '管理员' : !user.expires_at ? '待管理员授权' : new Date(user.expires_at).getTime() <= Date.now() ? '已到期' : '已授权'}</td><td><div class="admin-row-actions">${user.is_admin ? '<span>管理员账号</span>' : `<button data-action="save" data-id="${escapeHtml(user.id)}">保存期限</button><button data-action="toggle" data-id="${escapeHtml(user.id)}">${user.active ? '暂停' : '恢复'}</button><button data-action="revoke" data-id="${escapeHtml(user.id)}" ${!user.expires_at ? 'disabled' : ''}>撤销授权</button><button class="admin-danger" data-action="delete" data-id="${escapeHtml(user.id)}">删除</button>`}</div></td></tr>`).join('') : '<tr><td colspan="5">没有匹配的账号。</td></tr>'
 }
 function toLocalInput(value) { const date = new Date(value); date.setMinutes(date.getMinutes()-date.getTimezoneOffset()); return date.toISOString().slice(0,16) }
 function escapeHtml(value) { return String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char])) }

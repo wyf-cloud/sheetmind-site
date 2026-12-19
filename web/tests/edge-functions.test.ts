@@ -11,14 +11,14 @@ const privatePem = '-----BEGIN PRIVATE KEY-----\n' + btoa(String.fromCharCode(..
 function assert(ok: unknown, message = 'assertion failed'): asserts ok { if (!ok) throw new Error(message) }
 function response(body: unknown, status = 200, headers: HeadersInit = {}) { return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } }) }
 function decode(value: string) { return Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), char => char.charCodeAt(0)) }
-function fixture(options: { admin?: boolean, confirmed?: boolean, expired?: boolean, suspended?: boolean, authError?: boolean, rpcError?: string, missing?: boolean, noKey?: boolean, total?: number, pending?: boolean } = {}) {
+function fixture(options: { admin?: boolean, confirmed?: boolean, expired?: boolean, suspended?: boolean, authError?: boolean, rpcError?: string, missing?: boolean, noKey?: boolean, total?: number, pending?: boolean, targetAdmin?: boolean, targetMissing?: boolean, deleteError?: boolean } = {}) {
   const calls: { path: string, body: Record<string, unknown>, headers: Headers }[] = []
   const env: Record<string, string> = { SUPABASE_URL: 'https://fixture.supabase.test', SUPABASE_ANON_KEY: 'fixture-anon', SUPABASE_SERVICE_ROLE_KEY: 'fixture-service', ENTITLEMENT_PRIVATE_KEY: options.noKey ? '' : privatePem }
   const deps: Dependencies = {
     env: name => env[name], now: () => NOW,
     fetcher: (async (input, init) => {
       const request = new Request(input, init), url = new URL(request.url)
-      const body = request.method === 'POST' ? await request.json() : {}
+      const body = ['POST','DELETE'].includes(request.method) && init?.body ? await request.json() : {}
       calls.push({ path: url.pathname + url.search, body, headers: request.headers })
       if (url.pathname === '/auth/v1/user') return options.authError ? response({ message: 'invalid token' }, 401) : response({ id: USER, email: 'admin@example.test', email_confirmed_at: options.confirmed === false ? null : '2029-01-01T00:00:00Z', aud: 'authenticated' })
       if (url.pathname.endsWith('/rpc/account_entitlement')) {
@@ -26,7 +26,8 @@ function fixture(options: { admin?: boolean, confirmed?: boolean, expired?: bool
         return response(options.missing ? [] : [{ active: !options.suspended, expires_at: options.expired ? '2029-12-31T23:59:59Z' : options.pending || options.admin ? null : '2030-02-01T00:00:00Z', is_admin: Boolean(options.admin), reason: options.suspended ? 'suspended' : options.expired ? 'expired' : 'active' }])
       }
       if (url.pathname.endsWith('/rpc/admin_update_entitlement')) return options.rpcError ? response({ message: options.rpcError }, 400) : response(null)
-      if (url.pathname.endsWith('/account_profiles') && url.searchParams.get('select') === 'is_admin') return response({ is_admin: Boolean(options.admin) })
+      if (url.pathname.endsWith('/account_profiles') && url.searchParams.get('select') === 'is_admin') return response(url.searchParams.get('user_id') === 'eq.' + TARGET ? options.targetMissing ? null : { is_admin: Boolean(options.targetAdmin) } : { is_admin: Boolean(options.admin) })
+      if (url.pathname === '/auth/v1/admin/users/' + TARGET) { if (request.method === 'GET') return response({id:TARGET,email:'target@example.test'}); if (request.method === 'DELETE') return options.deleteError ? response({message:'delete failed'},500) : response({}) }
       if (url.pathname.endsWith('/account_profiles')) return response([{ user_id: TARGET, email: 'target@example.test', active: true, expires_at: null, created_at: '2029-01-01T00:00:00Z' }], 200, { 'content-range': `0-0/${options.total ?? 1}` })
       throw new Error('unexpected request ' + url.pathname)
     }) as typeof fetch,
@@ -113,4 +114,32 @@ for (const [payload, expected] of [
 for (const [error, status] of [['self_protection', 400], ['account_not_found', 404], ['admin_required', 403], ['invalid_expiry', 400], ['database unavailable', 503]] as const) Deno.test('administrator handles RPC error ' + error, async () => {
   const { deps } = fixture({ admin: true, rpcError: error }), result = await createAdminUsersHandler(deps)(request({ action: 'suspend', user_id: TARGET }))
   assert(result.status === status)
+})
+
+Deno.test('account listing filters verification and completed registration before pagination', async () => {
+  const {deps,calls} = fixture({admin:true})
+  const result = await createAdminUsersHandler(deps)(request({action:'list'}))
+  assert(result.status===200)
+  const url = new URL('https://fixture.supabase.test'+calls.at(-1)!.path)
+  assert(url.searchParams.get('email_confirmed_at')==='not.is.null')
+  assert(url.searchParams.get('registration_completed')==='eq.true')
+})
+Deno.test('administrator deletes through the server-side Auth Admin API', async () => {
+  const {deps,calls}=fixture({admin:true})
+  const result=await createAdminUsersHandler(deps)(request({action:'delete',user_id:TARGET}))
+  assert(result.status===200 && (await result.json()).ok===true)
+  assert(calls.at(-1)!.path==='/auth/v1/admin/users/'+TARGET)
+  assert(calls.at(-1)!.headers.get('authorization')==='Bearer fixture-service')
+})
+for (const [name,options,id,status,error] of [
+  ['self',{admin:true},USER,400,'account_protected'],
+  ['administrator',{admin:true,targetAdmin:true},TARGET,400,'account_protected'],
+  ['missing account',{admin:true,targetMissing:true},TARGET,404,'account_not_found'],
+  ['deletion failure',{admin:true,deleteError:true},TARGET,503,'account_delete_failed'],
+  ['ordinary user',{admin:false},TARGET,403,'admin_required'],
+] as const) Deno.test('account deletion handles '+name,async()=>{
+  const {deps,calls}=fixture(options)
+  const result=await createAdminUsersHandler(deps)(request({action:'delete',user_id:id}))
+  assert(result.status===status && (await result.json()).error===error)
+  if (name!=='deletion failure') assert(!calls.some(call=>call.path.includes('/auth/v1/admin/users/')))
 })
