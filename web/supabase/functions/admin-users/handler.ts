@@ -29,7 +29,43 @@ export function createAdminUsersHandler(deps: Dependencies) {
         const total = count ?? start + result.length
         return json({ users: result.map(item => ({ id: item.user_id, email: item.email, active: item.active, expires_at: item.expires_at, is_admin: Boolean(item.is_admin), created_at: item.created_at })), total, next_offset: start + result.length < total && result.length > 0 ? start + result.length : null })
       }
-      if (!['suspend', 'activate', 'set_expiry', 'delete'].includes(String(action)) || typeof input.user_id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.user_id)) return json({ error: 'invalid_request' }, 400)
+      if (typeof action !== 'string' || !['suspend', 'activate', 'set_expiry', 'delete', 'reset_password'].includes(action) ||
+          typeof input.user_id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.user_id)) return json({ error: 'invalid_request' }, 400)
+      if (action === 'reset_password') {
+        if (input.user_id.toLowerCase() === user.id.toLowerCase()) return json({ error: 'account_protected' }, 400)
+        const password = input.password
+        if (typeof password !== 'string' || !password.trim() || Array.from(password).length < 8 ||
+            new TextEncoder().encode(password).length > 72) return json({ error: 'invalid_password' }, 400)
+        if (typeof input.email !== 'string' || !input.email.trim()) return json({ error: 'invalid_request' }, 400)
+
+        // Recheck eligibility on the server; a list row may be stale or fabricated.
+        const { data: target, error: lookupError } = await admin.from('account_profiles')
+          .select('email,is_admin,email_confirmed_at,registration_completed').eq('user_id', input.user_id).maybeSingle()
+        if (lookupError) return json({ error: 'account_lookup_failed' }, 503)
+        if (!target) return json({ error: 'account_not_found' }, 404)
+        if (target.is_admin) return json({ error: 'account_protected' }, 400)
+        if (!target.email_confirmed_at || !target.registration_completed || target.email !== input.email) {
+          return json({ error: 'account_changed' }, 409)
+        }
+
+        // Record the attempt first. Never pass input, password or Auth errors to the audit log.
+        const { data: audit, error: auditError } = await admin.from('account_audit').insert({
+          actor_id: user.id, target_user_id: input.user_id, action: 'reset_password', new_values: { status: 'requested' },
+        }).select('id').single()
+        if (auditError || !audit) return json({ error: 'password_reset_failed' }, 503)
+        const { error: resetError } = await admin.auth.admin.updateUserById(input.user_id, { password })
+        // An audit write failure after Auth succeeds must not prompt another password reset.
+        try {
+          const { error: recordError } = await admin.from('account_audit')
+            .update({ new_values: { status: resetError ? 'failed' : 'completed' } }).eq('id', audit.id)
+          if (recordError) console.error('password_reset_audit_incomplete', audit.id)
+        } catch { console.error('password_reset_audit_incomplete', audit.id) }
+        if (resetError) {
+          if (resetError.code === 'weak_password' || resetError.code === 'same_password') return json({ error: resetError.code }, 400)
+          return json({ error: 'password_reset_failed' }, 503)
+        }
+        return json({ ok: true })
+      }
       if (action === 'delete') {
         const { data: target, error: targetError } = await admin.from('account_profiles').select('is_admin').eq('user_id', input.user_id).maybeSingle()
         if (targetError) return json({ error: 'account_lookup_failed' }, 503)

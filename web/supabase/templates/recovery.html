@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="zh-CN">
+  <body style="margin:0;background:#f0f5f2;color:#193e34;font:16px/1.6 Arial,'Microsoft YaHei',sans-serif">
+    <div style="max-width:480px;margin:24px auto;background:white;border-radius:18px;padding:32px">
+      <strong style="font-size:21px">sheetmind<span style="color:#50815f">.</span></strong>
+      <h1 style="font-size:24px;margin:28px 0 8px">找回你的密码</h1>
+      <p>请在 SheetMind 官网的「找回密码」页面输入以下验证码：</p>
+      <div style="padding:18px 8px;border-radius:12px;background:#edf6ef;text-align:center;font:bold 32px monospace;letter-spacing:6px">{{ .Token }}</div>
+      <p>验证码只能使用一次，请勿转发或告诉他人。如果你没有申请重置密码，请忽略这封邮件。</p>
+      <p style="font-size:14px;color:#53665c">也可以<a href="{{ .ConfirmationURL }}" style="color:#215745">点击这里设置新密码</a>。两种方式任选其一。</p>
+    </div>
+  </body>
+</html>

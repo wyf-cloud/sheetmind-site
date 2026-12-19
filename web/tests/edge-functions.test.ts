@@ -11,14 +11,14 @@ const privatePem = '-----BEGIN PRIVATE KEY-----\n' + btoa(String.fromCharCode(..
 function assert(ok: unknown, message = 'assertion failed'): asserts ok { if (!ok) throw new Error(message) }
 function response(body: unknown, status = 200, headers: HeadersInit = {}) { return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } }) }
 function decode(value: string) { return Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), char => char.charCodeAt(0)) }
-function fixture(options: { admin?: boolean, confirmed?: boolean, expired?: boolean, suspended?: boolean, authError?: boolean, rpcError?: string, missing?: boolean, noKey?: boolean, total?: number, pending?: boolean, targetAdmin?: boolean, targetMissing?: boolean, deleteError?: boolean } = {}) {
+function fixture(options: { admin?: boolean, confirmed?: boolean, expired?: boolean, suspended?: boolean, authError?: boolean, rpcError?: string, missing?: boolean, noKey?: boolean, total?: number, pending?: boolean, targetAdmin?: boolean, targetMissing?: boolean, deleteError?: boolean, incomplete?: boolean, unconfirmedTarget?: boolean, resetError?: boolean, auditError?: boolean } = {}) {
   const calls: { path: string, body: Record<string, unknown>, headers: Headers }[] = []
   const env: Record<string, string> = { SUPABASE_URL: 'https://fixture.supabase.test', SUPABASE_ANON_KEY: 'fixture-anon', SUPABASE_SERVICE_ROLE_KEY: 'fixture-service', ENTITLEMENT_PRIVATE_KEY: options.noKey ? '' : privatePem }
   const deps: Dependencies = {
     env: name => env[name], now: () => NOW,
     fetcher: (async (input, init) => {
       const request = new Request(input, init), url = new URL(request.url)
-      const body = ['POST','DELETE'].includes(request.method) && init?.body ? await request.json() : {}
+      const body = ['POST','DELETE','PUT','PATCH'].includes(request.method) && init?.body ? await request.json() : {}
       calls.push({ path: url.pathname + url.search, body, headers: request.headers })
       if (url.pathname === '/auth/v1/user') return options.authError ? response({ message: 'invalid token' }, 401) : response({ id: USER, email: 'admin@example.test', email_confirmed_at: options.confirmed === false ? null : '2029-01-01T00:00:00Z', aud: 'authenticated' })
       if (url.pathname.endsWith('/rpc/account_entitlement')) {
@@ -27,6 +27,17 @@ function fixture(options: { admin?: boolean, confirmed?: boolean, expired?: bool
       }
       if (url.pathname.endsWith('/rpc/admin_update_entitlement')) return options.rpcError ? response({ message: options.rpcError }, 400) : response(null)
       if (url.pathname.endsWith('/account_profiles') && url.searchParams.get('select') === 'is_admin') return response(url.searchParams.get('user_id') === 'eq.' + TARGET ? options.targetMissing ? null : { is_admin: Boolean(options.targetAdmin) } : { is_admin: Boolean(options.admin) })
+      if (url.pathname.endsWith('/account_profiles') && url.searchParams.get('select')?.includes('registration_completed')) {
+        assert(url.searchParams.get('user_id') === 'eq.' + TARGET)
+        return response(options.targetMissing ? null : {
+          email: 'target@example.test', is_admin: Boolean(options.targetAdmin),
+          registration_completed: !options.incomplete, email_confirmed_at: options.unconfirmedTarget ? null : '2029-01-01T00:00:00Z',
+        })
+      }
+      if (url.pathname.endsWith('/account_audit')) return options.auditError ? response({ message: 'unavailable' }, 503) : response({ id: 42 })
+      if (url.pathname === '/auth/v1/admin/users/' + TARGET && request.method === 'PUT') {
+        return options.resetError ? response({ message: 'sensitive upstream detail' }, 422) : response({ id: TARGET })
+      }
       if (url.pathname === '/auth/v1/admin/users/' + TARGET) { if (request.method === 'GET') return response({id:TARGET,email:'target@example.test'}); if (request.method === 'DELETE') return options.deleteError ? response({message:'delete failed'},500) : response({}) }
       if (url.pathname.endsWith('/account_profiles')) return response([{ user_id: TARGET, email: 'target@example.test', active: true, expires_at: null, created_at: '2029-01-01T00:00:00Z' }], 200, { 'content-range': `0-0/${options.total ?? 1}` })
       throw new Error('unexpected request ' + url.pathname)
@@ -143,4 +154,41 @@ for (const [name,options,id,status,error] of [
   const result=await createAdminUsersHandler(deps)(request({action:'delete',user_id:id}))
   assert(result.status===status && (await result.json()).error===error)
   if (name!=='deletion failure') assert(!calls.some(call=>call.path.includes('/auth/v1/admin/users/')))
+})
+
+const passwordReset = { action: 'reset_password', user_id: TARGET, email: 'target@example.test', password: 'New fixture password!' }
+Deno.test('administrator sets only the password and audits the outcome without secrets', async () => {
+  const { deps, calls } = fixture({ admin: true })
+  const result = await createAdminUsersHandler(deps)(request({ ...passwordReset, is_admin: true, active: true, email_confirm: true }))
+  assert(result.status === 200 && await result.text() === '{"ok":true}')
+  const write = calls.find(call => call.path === '/auth/v1/admin/users/' + TARGET)
+  assert(write?.headers.get('authorization') === 'Bearer fixture-service')
+  assert(JSON.stringify(write.body) === JSON.stringify({ password: passwordReset.password }))
+  const audit = calls.filter(call => call.path.startsWith('/rest/v1/account_audit'))
+  assert(audit.length === 2 && audit[0].body.actor_id === USER && audit[0].body.target_user_id === TARGET)
+  assert(audit[0].body.action === 'reset_password' && audit[1].path.includes('id=eq.42'))
+  assert(JSON.stringify(audit[1].body) === '{"new_values":{"status":"completed"}}')
+  assert(!JSON.stringify(audit).includes(passwordReset.password))
+})
+for (const [name, options, fields, status, error] of [
+  ['ordinary caller', { admin: false }, {}, 403, 'admin_required'],
+  ['unverified caller', { confirmed: false }, {}, 403, 'email_not_confirmed'],
+  ['self', {}, { user_id: USER }, 400, 'account_protected'],
+  ['other administrator', { targetAdmin: true }, {}, 400, 'account_protected'],
+  ['incomplete signup', { incomplete: true }, {}, 409, 'account_changed'],
+  ['unconfirmed target', { unconfirmedTarget: true }, {}, 409, 'account_changed'],
+  ['stale email', {}, { email: 'old@example.test' }, 409, 'account_changed'],
+  ['missing target', { targetMissing: true }, {}, 404, 'account_not_found'],
+  ['short password', {}, { password: '1234567' }, 400, 'invalid_password'],
+  ['blank password', {}, { password: '        ' }, 400, 'invalid_password'],
+  ['oversized multibyte password', {}, { password: '字'.repeat(25) }, 400, 'invalid_password'],
+  ['non-string password', {}, { password: {} }, 400, 'invalid_password'],
+  ['unavailable audit', { auditError: true }, {}, 503, 'password_reset_failed'],
+  ['Auth failure', { resetError: true }, {}, 503, 'password_reset_failed'],
+] as const) Deno.test('password reset rejects ' + name, async () => {
+  const { deps, calls } = fixture(Object.assign({ admin: true }, options))
+  const result = await createAdminUsersHandler(deps)(request({ ...passwordReset, ...fields }))
+  assert(result.status === status && await result.text() === JSON.stringify({ error }))
+  if (name === 'Auth failure') assert(JSON.stringify(calls.at(-1)!.body) === '{"new_values":{"status":"failed"}}')
+  else assert(!calls.some(call => call.path.startsWith('/auth/v1/admin/users/')))
 })

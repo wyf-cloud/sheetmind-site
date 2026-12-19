@@ -83,13 +83,25 @@ try{
  check('ordinary user cannot see populated audit history',!rows.error&&rows.data.length===0)
  rows=await adminClient.from('account_audit').select('id').eq('target_user_id',userId)
  check('administrator can read the persisted audit trail',!rows.error&&rows.data.length>=4)
+ const replacement='SheetMind!'+crypto.randomUUID()+'7b'
+ const reset={action:'reset_password',user_id:userId,email,password:replacement}
+ result=await edge('admin-users',token,reset)
+ check('ordinary account cannot reset another password',result.status===403&&result.body.error==='admin_required')
+ result=await edge('admin-users',adminToken,{...reset,user_id:adminId,email:adminEmail})
+ check('administrator password is protected',result.status===400&&result.body.error==='account_protected')
+ result=await edge('admin-users',adminToken,reset)
+ check('administrator can set a new password',result.status===200&&result.body.ok===true)
+ const changedLogin=await createClient(url,anon,options).auth.signInWithPassword({email,password:replacement})
+ check('new password works without granting access',!changedLogin.error&&(await edge('account-status',changedLogin.data.session.access_token)).body.reason==='pending_approval')
+ rows=await adminClient.from('account_audit').select('new_values').eq('target_user_id',userId).eq('action','reset_password')
+ check('administrator password audit is metadata only',!rows.error&&rows.data.length===1&&JSON.stringify(rows.data[0].new_values)==='{"status":"completed"}')
  const recovery=await admin.auth.admin.generateLink({type:'recovery',email})
  if(recovery.error)throw recovery.error
- const recoveryClient=createClient(url,anon,options), recovered=await recoveryClient.auth.verifyOtp({token_hash:recovery.data.properties.hashed_token,type:'recovery'})
+ const recoveryClient=createClient(url,anon,options), recovered=await recoveryClient.auth.verifyOtp({email,token:recovery.data.properties.email_otp,type:'recovery'})
  if(recovered.error)throw recovered.error
  const newPassword=password+'-updated'
  const updated=await recoveryClient.auth.updateUser({password:newPassword})
- check('real password recovery token updates the password',!updated.error)
+ check('real email recovery code updates the password',!updated.error)
  await edge('admin-users',adminToken,{action:'set_expiry',user_id:userId,expires_at:new Date(Date.now()+3600000).toISOString()})
  const login=await user.auth.signInWithPassword({email,password:newPassword})
  if(login.error)throw login.error
