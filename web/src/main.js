@@ -3,15 +3,17 @@ import './demo.css'
 import './redesign.css'
 import './account.css'
 import './admin.css'
+import './password.css'
+import { bindAdminPasswordDialog, passwordProblem } from './password.js'
 import { renderAccountStatus, renderAccountError } from './account-view.js'
 import './design-motion.js'
 import './demo.js'
 import { closeDialogWithMotion } from './liquid-motion.js'
-import { configured, supabase, functionUrl } from './supabase.js'
+import { configured, supabase, functionUrl, recoveryLink, createRecoveryAuth } from './supabase.js'
 const $ = (selector) => document.querySelector(selector)
 
 const dialog = $('#auth-dialog'), form = $('#auth-form'), email = $('#auth-email'), password = $('#auth-password'), passwordConfirm = $('#auth-password-confirm'), passwordWrap = $('#password-wrap'), confirmPasswordWrap = $('#confirm-password-wrap')
-let mode = 'login', pendingEmail = '', pendingSignupPassword = '', busy = false, currentUser = null, profiles = [], passwordRecovery = false, linkVerification = false, verifyingWithOtp = false
+let mode = 'login', pendingEmail = '', busy = false, currentUser = null, profiles = [], linkVerification = false, verifyingWithOtp = false
 function renderHeaderAccount() {
   const signedIn = Boolean(currentUser)
   $('#header-login').hidden = signedIn
@@ -34,6 +36,9 @@ const USER_ERROR_MESSAGES = Object.freeze({
   account_not_found: '账号不存在或已删除，请刷新账号列表。',
   account_lookup_failed: '账号信息读取失败，请稍后重试。',
   account_update_failed: '账号状态保存失败，请稍后重试。',
+  password_reset_failed: '重置密码失败，请稍后重试。',
+  invalid_password: '新密码至少需要 8 个字符，且不超过 72 字节。',
+  account_changed: '账号信息已变更，请刷新列表后再试。',
   account_delete_failed: '账号删除失败，请稍后重试。',
   not_authenticated: '登录状态已过期，请重新登录。',
   email_not_confirmed: '请先完成邮箱验证。',
@@ -82,18 +87,67 @@ function resetPasswordVisibility() {
     input.type = 'password'; toggle.setAttribute('aria-pressed', 'false'); toggle.setAttribute('aria-label', '显示密码'); toggle.innerHTML = passwordEye
   }
 }
+const otp = $('#auth-otp'), resend = $('#resend-code'), forgot = $('#forgot-button')
+let recoveryAuth = null, recoveryAddress = '', resendAfter = 0, countdown
+function discardRecovery() {
+  const auth = recoveryAuth
+  recoveryAuth = null
+  // Dropping the isolated in-memory client also removes access if logout is offline.
+  if (auth) auth.signOut({ scope: 'local' }).finally(() => auth.dispose()).catch(() => {})
+}
+function updateCountdown() {
+  clearTimeout(countdown)
+  if (mode !== 'recover') return
+  const seconds = Math.max(0, Math.ceil((resendAfter - Date.now()) / 1000))
+  resend.disabled = busy || seconds > 0
+  resend.textContent = seconds ? `${seconds} 秒后重发` : '重新发送'
+  if (seconds) countdown = setTimeout(updateCountdown, 1000)
+}
 function authMode(next, link = false) {
-  mode = next; linkVerification = next === 'verify' && link
-  const requiresOtp = next === 'verify' && !linkVerification
-  $('#auth-otp').value = ''; $('#auth-otp').required = requiresOtp; $('#otp-wrap').hidden = !requiresOtp; $('#forgot-button').hidden = next === 'signup' || next === 'verify'
-  const passwordVisible = next !== 'signup'
-  passwordWrap.hidden = !passwordVisible; password.disabled = !passwordVisible; password.required = next === 'login' || next === 'reset' || next === 'verify'
-  confirmPasswordWrap.hidden = next !== 'verify'; passwordConfirm.disabled = next !== 'verify'; passwordConfirm.required = next === 'verify'
+  mode = next
+  linkVerification = next === 'verify' && link
+  const recovering = ['forgot', 'recover', 'reset'].includes(next)
+  const needsOtp = next === 'recover' || (next === 'verify' && !linkVerification)
+  const needsPassword = ['login', 'verify', 'reset'].includes(next)
+  const needsConfirm = next === 'verify' || next === 'reset'
+  if (next !== 'reset') discardRecovery()
+  dialog.dataset.mode = next
+  $('.auth-tabs').hidden = recovering
   document.querySelectorAll('.auth-tab').forEach(button => button.classList.toggle('active', button.dataset.authMode === (next === 'verify' ? 'signup' : next)))
-  $('#auth-title').textContent = ({login:'欢迎回来。', signup:'创建你的账号。', verify:'设置你的登录密码。', reset:'设置新密码。'})[next]
-  $('#auth-subtitle').textContent = ({login:'登录后，在你的表格旁继续工作。', signup:'先填写邮箱，我们会发送邮箱验证码。', verify:linkVerification ? '邮箱已验证，请设置登录密码。' : `验证邮件已发送至 ${pendingEmail}。请设置登录密码。`, reset:'请填写新密码并完成保存。'})[next]
-  $('#auth-submit').innerHTML = ({login:'登录 <span>↗</span>', signup:'发送邮箱验证码 <span>↗</span>', verify:'验证并完成注册 <span>↗</span>', reset:'保存新密码 <span>↗</span>'})[next]
-  password.autocomplete = next === 'login' ? 'current-password' : 'new-password'; email.disabled = next === 'reset' || linkVerification; if ((next === 'reset' || linkVerification) && currentUser?.email) email.value = currentUser.email; if (next !== 'verify') passwordConfirm.value = ''; resetPasswordVisibility(); message('')
+  forgot.hidden = !recovering && next !== 'login'
+  forgot.textContent = recovering ? '返回登录' : '忘记密码？'
+  $('#change-email').hidden = next !== 'recover'
+  email.disabled = next === 'recover' || next === 'reset' || next === 'verify'
+  if (next === 'reset' || next === 'recover') email.value = recoveryAddress
+  if (next === 'verify') email.value = pendingEmail
+  otp.value = password.value = passwordConfirm.value = ''
+  otp.required = needsOtp
+  otp.disabled = $('#otp-wrap').hidden = !needsOtp
+  otp.placeholder = next === 'recover' ? '6 位验证码' : '输入邮件中的验证码'
+  otp.maxLength = next === 'recover' ? 6 : 8
+  $('#otp-hint').textContent = next === 'recover' ? '请使用最新邮件中的验证码，也可点击邮件中的重置链接。' : '邮件提供验证链接时，也可直接点击链接完成邮箱验证。'
+  resend.hidden = next !== 'recover'
+  updateCountdown()
+  password.disabled = passwordWrap.hidden = !needsPassword
+  password.required = needsPassword
+  passwordConfirm.disabled = confirmPasswordWrap.hidden = !needsConfirm
+  passwordConfirm.required = needsConfirm
+  password.autocomplete = next === 'login' ? 'current-password' : 'new-password'
+  $('label[for="auth-password"]').textContent = next === 'reset' ? '新密码' : '密码'
+  const [title, subtitle, action] = {
+    login: ['欢迎回来。', '登录后，在你的表格旁继续工作。', '登录'],
+    signup: ['创建你的账号。', '先填写邮箱，我们会发送邮箱验证码。', '发送邮箱验证码'],
+    verify: ['设置你的登录密码。', linkVerification ? '邮箱已验证，请设置登录密码。' : '请填写邮件中的验证码并设置登录密码。', '验证并完成注册'],
+    forgot: ['找回密码', '请输入注册时使用的邮箱，我们会发送一封验证邮件。', '发送验证码'],
+    recover: ['验证邮箱', '如果该邮箱已注册，请查收邮件并输入六位验证码。', '验证并继续'],
+    reset: ['设置新密码', '邮箱已验证。保存后，请使用新密码登录。', '保存新密码'],
+  }[next]
+  $('#auth-title').textContent = title
+  $('#auth-subtitle').textContent = subtitle
+  $('#auth-submit').innerHTML = `${action} <span>↗</span>`
+  resetPasswordVisibility()
+  message('')
+  if (dialog.open) (needsOtp ? otp : email.disabled ? password : email).focus()
 }
 function openPasswordSetup() {
   pendingEmail = currentUser?.email || localStorage.getItem('sheetmind.pending-signup-email') || pendingEmail
@@ -141,19 +195,68 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && nav.classList.contains('open')) { setMenu(false); menuButton.focus() }
 })
 matchMedia('(max-width: 800px)').addEventListener('change', () => setMenu(false))
-$('#forgot-button').addEventListener('click', async () => {
-  if (!configured) return message('账号服务尚未完成配置，请联系管理员。', true)
-  if (!email.value.trim()) return message('请先填写邮箱地址。', true)
-  const { error } = await supabase.auth.resetPasswordForEmail(email.value.trim(), { redirectTo: location.href.split('#')[0] })
-  message(error ? userFacingError(error, '密码重置邮件发送失败，请检查邮箱后重试。') : '密码重置链接已发送，请查收邮箱。', Boolean(error))
+forgot.addEventListener('click', () => {
+  if (busy) return
+  if (mode !== 'login') return authMode('login')
+  const resume = recoveryAddress && email.value.trim() === recoveryAddress && Date.now() < resendAfter
+  authMode(resume ? 'recover' : 'forgot')
 })
-form.addEventListener('submit', async event => {
-  event.preventDefault(); if (busy) return
+$('#change-email').addEventListener('click', () => { if (!busy) authMode('forgot') })
+resend.addEventListener('click', () => { if (!busy && Date.now() >= resendAfter) submitAuth(true) })
+dialog.addEventListener('cancel', event => {
+  if (busy) { event.preventDefault(); event.stopImmediatePropagation() }
+}, true)
+dialog.addEventListener('close', () => {
+  clearTimeout(countdown)
+  discardRecovery()
+  otp.value = password.value = passwordConfirm.value = ''
+  resetPasswordVisibility()
+})
+async function sendRecoveryCode(address) {
+  if (address !== recoveryAddress || Date.now() >= resendAfter) {
+    const { error } = await supabase.auth.resetPasswordForEmail(address, { redirectTo: location.origin + location.pathname })
+    // Do not disclose whether an address is registered.
+    if (error && error.code !== 'user_not_found') throw error
+    recoveryAddress = address
+    resendAfter = Date.now() + 60000
+  }
+  authMode('recover')
+}
+form.noValidate = true
+form.addEventListener('submit', event => { event.preventDefault(); submitAuth(false) })
+async function submitAuth(resending) {
+  if (busy) return
   if (!configured) return message('账号服务尚未完成配置，请联系管理员。', true)
-  busy = true; $('#auth-submit').disabled = true; message('正在处理…')
+  const address = email.value.trim(), secret = password.value
+  if (!email.disabled && !address) return message('请填写邮箱地址。', true)
+  if (!email.disabled && !email.validity.valid) return message('邮箱地址格式不正确，请检查后重试。', true)
+  if (password.required && !secret) return message('请填写密码。', true)
+  if (mode === 'login' && secret.length < 8) return message('密码至少需要 8 位字符。', true)
+  if (passwordConfirm.required) {
+    const problem = passwordProblem(secret, passwordConfirm.value)
+    if (problem) return message(problem, true)
+  }
+  if (!resending && otp.required && !otp.value.trim()) return message('请输入邮件中的验证码。', true)
+  if (mode === 'recover' && !resending && !/^\d{6}$/.test(otp.value.trim())) return message('请输入六位数字验证码。', true)
+  const controls = dialog.querySelectorAll('button')
+  busy = true
+  controls.forEach(button => { button.disabled = true })
+  otp.readOnly = email.readOnly = true
+  message('正在处理…')
   try {
-    const address = email.value.trim(), secret = password.value
-    if (mode === 'signup') {
+    if (mode === 'forgot' || resending) {
+      await sendRecoveryCode(resending ? recoveryAddress : address)
+    } else if (mode === 'recover') {
+      recoveryAuth ??= createRecoveryAuth()
+      const { data, error } = await recoveryAuth.verifyOtp({ email: recoveryAddress, token: otp.value.trim(), type: 'recovery' })
+      if (error) throw error
+      if (!data.session || data.user?.email?.toLowerCase() !== recoveryAddress.toLowerCase()) {
+        discardRecovery()
+        throw new Error('邮箱验证失败，请重新获取验证码。')
+      }
+      resendAfter = 0
+      authMode('reset')
+    } else if (mode === 'signup') {
       const signupPassword = `${crypto.randomUUID()}-SheetMind!`
       const { data, error } = await supabase.auth.signUp({ email: address, password: signupPassword, options: { data: { sheetmind_password_pending: true } } })
       if (error) {
@@ -163,10 +266,8 @@ form.addEventListener('submit', async event => {
       if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) throw new Error('该帐户已被注册，请直接登录。')
       pendingEmail = address
       localStorage.setItem('sheetmind.pending-signup-email', address)
-      pendingSignupPassword = signupPassword
       password.value = ''; authMode('verify'); message('验证邮件已发送，请填写邮件中的验证码或点击邮件中的验证链接。')
     } else if (mode === 'verify') {
-      if (secret !== passwordConfirm.value) throw new Error('两次输入的密码不一致，请重新输入。')
       let verifiedUser = currentUser
       if (!linkVerification) {
         verifyingWithOtp = true
@@ -177,11 +278,12 @@ form.addEventListener('submit', async event => {
       }
       const updated = await supabase.auth.updateUser({ password: secret, data: { sheetmind_password_pending: false } })
       if (updated.error) throw updated.error
-      currentUser = updated.data?.user || verifiedUser; password.value = ''; passwordConfirm.value = ''; pendingSignupPassword = ''; localStorage.removeItem('sheetmind.pending-signup-email'); await refreshAccount(); dialog.close(); $('#account-dialog').showModal()
+      currentUser = updated.data?.user || verifiedUser; password.value = ''; passwordConfirm.value = ''; localStorage.removeItem('sheetmind.pending-signup-email'); await refreshAccount(); dialog.close(); $('#account-dialog').showModal()
     } else if (mode === 'reset') {
-      const { error } = await supabase.auth.updateUser({ password: secret })
+      if (!recoveryAuth) throw new Error('请重新验证邮箱。')
+      const { error } = await recoveryAuth.updateUser({ password: secret })
       if (error) throw error
-      password.value = ''; passwordRecovery = false; authMode('login'); message('密码已更新，请使用新密码登录。')
+      authMode('login'); message('密码已更新，请使用新密码登录。')
     } else {
       const { data, error } = await supabase.auth.signInWithPassword({ email: address, password: secret })
       if (error) throw error
@@ -189,9 +291,20 @@ form.addEventListener('submit', async event => {
       if (!data.user.email_confirmed_at) { pendingEmail = address; authMode('verify'); message('请先验证邮箱。') }
       else { password.value = ''; await refreshAccount(); dialog.close(); $('#account-dialog').showModal() }
     }
-  } catch (error) { message(userFacingError(error, '操作未完成，请检查邮箱、密码或验证码后重试。'), true) }
-  finally { busy = false; $('#auth-submit').disabled = false }
-})
+  } catch (error) {
+    if (mode === 'reset' && (error?.status === 401 || ['session_not_found', 'refresh_token_not_found'].includes(error?.code))) {
+      authMode('forgot')
+      message('验证已失效，请重新获取验证码。', true)
+    } else message(userFacingError(error, '操作未完成，请检查邮箱、密码或验证码后重试。'), true)
+  }
+  finally {
+    busy = false
+    verifyingWithOtp = false
+    otp.readOnly = email.readOnly = false
+    controls.forEach(button => { button.disabled = false })
+    updateCountdown()
+  }
+}
 $('#account-logout').addEventListener('click', async () => {
   const { error } = await supabase?.auth.signOut() || { error: null }
   if (error) { renderAccountError(`退出失败，${userFacingError(error, '请稍后重试。')}`); return }
@@ -211,17 +324,10 @@ async function refreshAccount() {
   const status = await callFunction('account-status')
   renderAccountStatus(status)
 }
-function openPasswordRecovery() {
-  passwordRecovery = true
-  if ($('#account-dialog').open) $('#account-dialog').close()
-  authMode('reset')
-  if (!dialog.open) dialog.showModal()
-}
 supabase?.auth.onAuthStateChange((event, session) => {
   currentUser = session?.user || null
   renderHeaderAccount()
-  if (event === 'PASSWORD_RECOVERY') openPasswordRecovery()
-  else if (event === 'SIGNED_IN' && !verifyingWithOtp && session?.user?.user_metadata?.sheetmind_password_pending) openPasswordSetup()
+  if (event === 'SIGNED_IN' && !recoveryAuth && !verifyingWithOtp && session?.user?.user_metadata?.sheetmind_password_pending) openPasswordSetup()
 })
 $('#open-admin').addEventListener('click', async () => { $('#account-dialog').close(); $('#admin-dialog').showModal(); await loadUsers().catch(() => {}) })
 $('#admin-refresh').addEventListener('click', () => { loadUsers().catch(() => {}) })
@@ -234,6 +340,7 @@ $('#admin-search').addEventListener('input', event => {
   renderUsers()
 })
 
+const openAdminPassword = bindAdminPasswordDialog(callFunction, userFacingError, setAdminMessage)
 const deleteDialog = $('#delete-account-dialog')
 deleteDialog.addEventListener('submit', event => {
   event.preventDefault()
@@ -256,6 +363,7 @@ $('#admin-rows').addEventListener('click', async event => {
   const button = event.target.closest('[data-action]'); if (!button) return
   const user = profiles.find(item => item.id === button.dataset.id); if (!user) return
   if (button.disabled || $('#admin-rows').dataset.busy === 'true') return
+  if (button.dataset.action === 'password') return openAdminPassword(user)
   if (button.dataset.action === 'save') {
     const input = $(`[data-expiry="${CSS.escape(user.id)}"]`)
     if (!input.value || !Number.isFinite(new Date(input.value).getTime()) || new Date(input.value).getTime() <= Date.now()) {
@@ -364,6 +472,7 @@ function adminRow(user) {
         <button type="button" data-action="save" data-id="${id}">保存期限</button>
         <button type="button" data-action="toggle" data-id="${id}">${user.active ? '暂停' : '恢复'}</button>
         <button type="button" data-action="revoke" data-id="${id}" aria-label="${email} 撤销授权" title="${user.expires_at ? '清除当前使用期限' : '该账号当前没有有效使用期限'}">${user.expires_at ? '撤销授权' : '已撤销'}</button>
+        <button type="button" data-action="password" data-id="${id}" aria-label="为 ${email} 重置密码">重置密码</button>
         <button type="button" class="admin-danger" data-action="delete" data-id="${id}">删除</button>
       </div>`
   return `<tr class="admin-record">
@@ -383,10 +492,23 @@ function renderUsers() {
 function toLocalInput(value) { const date = new Date(value); date.setMinutes(date.getMinutes()-date.getTimezoneOffset()); return date.toISOString().slice(0,16) }
 function escapeHtml(value) { return String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char])) }
 ;(async () => {
+  if (configured && recoveryLink) {
+    const auth = createRecoveryAuth(true)
+    const { data: { session } } = await auth.getSession()
+    if (session?.user?.email) {
+      recoveryAddress = session.user.email
+      recoveryAuth = auth
+      openAuth('reset')
+    } else {
+      await auth.dispose()
+      openAuth('forgot')
+      message('重置链接已失效，请重新获取验证码。', true)
+    }
+    return
+  }
   const { data: { session } } = configured ? await supabase.auth.getSession() : { data:{session:null} }
   if (!session?.user) return
   currentUser = session.user
-  if (passwordRecovery || new URLSearchParams(location.hash.slice(1)).get('type') === 'recovery') { openPasswordRecovery(); return }
   if (session.user.user_metadata?.sheetmind_password_pending) { openPasswordSetup(); return }
   try {
     await refreshAccount()

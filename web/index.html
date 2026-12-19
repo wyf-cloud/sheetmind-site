@@ -99,8 +99,15 @@
     </div></div></section>
     <footer class="site-footer"><a class="brand" href="#top"><span class="brand-mark"><i></i><i></i><i></i><i></i></span><span>sheetmind<span class="brand-dot">.</span></span></a><span>让每张表格，都更懂你的工作。</span><div><button class="footer-link" data-open-auth="login">登录</button><a class="footer-link" href="#faq">帮助与说明</a></div><small>© <span id="year"></span> SheetMind</small></footer>
   </main>
-  <dialog class="auth-dialog" id="auth-dialog"><div class="auth-frame"><button class="dialog-close" aria-label="关闭">×</button><div class="auth-side"><a class="brand" href="#top"><span class="brand-mark"><i></i><i></i><i></i><i></i></span><span>sheetmind<span class="brand-dot">.</span></span></a><div class="auth-side-bottom"><span class="auth-spark">✳</span><p>数据在你的表格里。<br/>思路从你的问题开始。</p><small>Excel · WPS · SheetMind</small></div></div><div class="auth-main"><div class="auth-tabs"><button class="auth-tab active" data-auth-mode="login">登录</button><button class="auth-tab" data-auth-mode="signup">创建账号</button></div>
-    <form id="auth-form"><h2 id="auth-title">欢迎回来。</h2><p id="auth-subtitle">登录后，在你的表格旁继续工作。</p><label for="auth-email">邮箱地址</label><input id="auth-email" type="email" autocomplete="email" required placeholder="name@example.com"/><div id="password-wrap" class="password-wrap"><label for="auth-password">密码</label><div class="password-input"><input id="auth-password" type="password" autocomplete="current-password" minlength="8" placeholder="至少 8 位字符"/><button class="password-toggle" id="auth-password-toggle" type="button" aria-label="显示密码" aria-pressed="false"><svg class="password-eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg></button></div></div><div id="confirm-password-wrap" class="password-wrap" hidden><label for="auth-password-confirm">确认密码</label><div class="password-input"><input id="auth-password-confirm" type="password" autocomplete="new-password" minlength="8" placeholder="再次输入密码"/><button class="password-toggle" id="auth-password-confirm-toggle" type="button" aria-label="显示确认密码" aria-pressed="false"><svg class="password-eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg></button></div></div><div id="otp-wrap" class="otp-wrap" hidden><label for="auth-otp">邮箱验证码</label><input id="auth-otp" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="输入邮件中的验证码"/><span>邮件提供验证链接时，也可直接点击链接完成邮箱验证。</span></div><button class="button button-accent auth-submit" id="auth-submit" type="submit">登录 <span>↗</span></button><button class="forgot-link" id="forgot-button" type="button">忘记密码？</button><div class="auth-message" id="auth-message" role="status" aria-live="polite"></div><p class="auth-legal">继续即表示你同意按服务说明使用 SheetMind。账号信息用于登录与期限管理。</p></form>
+  <dialog class="auth-dialog" id="auth-dialog" aria-labelledby="auth-title"><div class="auth-frame"><button class="dialog-close" aria-label="关闭">×</button><div class="auth-side"><a class="brand" href="#top"><span class="brand-mark"><i></i><i></i><i></i><i></i></span><span>sheetmind<span class="brand-dot">.</span></span></a><div class="auth-side-bottom"><span class="auth-spark">✳</span><p>数据在你的表格里。<br/>思路从你的问题开始。</p><small>Excel · WPS · SheetMind</small></div></div><div class="auth-main"><div class="auth-tabs"><button class="auth-tab active" data-auth-mode="login">登录</button><button class="auth-tab" data-auth-mode="signup">创建账号</button></div>
+    <form id="auth-form"><h2 id="auth-title">欢迎回来。</h2><p id="auth-subtitle">登录后，在你的表格旁继续工作。</p><label for="auth-email">邮箱地址</label><input id="auth-email" type="email" autocomplete="email" required placeholder="name@example.com"/><div id="password-wrap" class="password-wrap"><label for="auth-password">密码</label><div class="password-input"><input id="auth-password" type="password" autocomplete="current-password" minlength="8" placeholder="至少 8 位字符"/><button class="password-toggle" id="auth-password-toggle" type="button" aria-label="显示密码" aria-pressed="false"><svg class="password-eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg></button></div></div><div id="confirm-password-wrap" class="password-wrap" hidden><label for="auth-password-confirm">确认密码</label><div class="password-input"><input id="auth-password-confirm" type="password" autocomplete="new-password" minlength="8" placeholder="再次输入密码"/><button class="password-toggle" id="auth-password-confirm-toggle" type="button" aria-label="显示确认密码" aria-pressed="false"><svg class="password-eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg></button></div></div>
+      <div id="otp-wrap" class="otp-wrap" hidden><label for="auth-otp">邮箱验证码</label><div class="code-field"><input id="auth-otp" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="输入邮件中的验证码"/><button type="button" id="resend-code" hidden>重新发送</button></div><span id="otp-hint">邮件提供验证链接时，也可直接点击链接完成邮箱验证。</span></div>
+      <button class="button button-accent auth-submit" id="auth-submit" type="submit">登录 <span>↗</span></button>
+      <div class="auth-links">
+        <button class="forgot-link" id="forgot-button" type="button">忘记密码？</button>
+        <button class="forgot-link" id="change-email" type="button" hidden>更换邮箱</button>
+      </div>
+      <div class="auth-message" id="auth-message" role="status" aria-live="polite"></div><p class="auth-legal">继续即表示你同意按服务说明使用 SheetMind。账号信息用于登录与期限管理。</p></form>
   </div></div></dialog>
   <dialog class="auth-dialog account-dialog" id="account-dialog" aria-labelledby="account-title" aria-describedby="account-hint" data-state="loading">
     <div class="account-panel">
@@ -160,7 +167,7 @@
       <details class="admin-help">
         <summary>
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.5"/></svg>
-          <span>授权与删除说明</span>
+          <span>账号操作说明</span>
           <span class="admin-tip">为新账号选择截止时间后，点击“保存期限”即可授权。</span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
         </summary>
@@ -168,10 +175,27 @@
           <li>新账号默认待授权。选择未来的截止时间，点击“保存期限”即可授权。</li>
           <li>撤销授权会清除使用期限，恢复账号不会自动授予期限。</li>
           <li>变更在插件下次联网校验时生效。离线凭据最长保留 72 小时，且不超过原截止时间。</li>
+          <li>重置密码只更换登录密码，不会修改使用期限或暂停状态。</li>
           <li>删除会永久移除登录账号和相关资料。管理员账号受保护。</li>
         </ul>
       </details>
     </div>
+  </dialog>
+  <dialog id="admin-password-dialog" aria-labelledby="admin-password-title" aria-describedby="admin-password-email admin-password-notice">
+    <form id="admin-password-form" novalidate>
+      <h2 id="admin-password-title">重置账号密码</h2>
+      <p id="admin-password-email" dir="auto"></p>
+      <p id="admin-password-notice">保存后，用户需要用新密码登录。账号状态和使用期限保持不变。</p>
+      <label for="admin-password">新密码</label>
+      <input type="password" id="admin-password" autocomplete="new-password" required minlength="8" placeholder="至少 8 个字符" autofocus/>
+      <label for="admin-password-confirm">确认新密码</label>
+      <input type="password" id="admin-password-confirm" autocomplete="new-password" required minlength="8" placeholder="再次输入新密码"/>
+      <div id="admin-password-message" role="alert"></div>
+      <div class="password-actions">
+        <button type="button" id="admin-password-cancel">取消</button>
+        <button type="submit" id="admin-password-submit">确认重置</button>
+      </div>
+    </form>
   </dialog>
   <dialog id="delete-account-dialog" aria-labelledby="delete-account-title" aria-describedby="delete-account-email delete-account-description">
     <form class="delete-confirm-card" method="dialog">

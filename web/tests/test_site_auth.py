@@ -22,6 +22,7 @@ def run_case(browser, name, setup, actions):
  state={'case':name,'is_admin':False,'confirmed':True,'users':[dict(x) for x in USERS],'admin_requests':[],'password_updated':False,'page_errors':[]}
  context=browser.new_context(viewport={'width':1280,'height':900})
  page=context.new_page()
+ page.set_default_timeout(6000)
  page.on('pageerror',lambda err: state['page_errors'].append(str(err)))
  def unexpected_dialog(dialog):
   state['page_errors'].append('Unexpected browser dialog: '+dialog.type)
@@ -37,6 +38,7 @@ def run_case(browser, name, setup, actions):
    if state.get('duplicate'): return fulfill(route,422,{'code':'user_already_exists','msg':'User already registered'})
    return fulfill(route,200,{'id':'11111111-1111-4111-8111-111111111111','email':data.get('email'),'confirmation_sent_at':VERIFIED})
   if '/auth/v1/verify' in url:
+   state.setdefault('verifications',[]).append((data.get('email'), data.get('type')))
    if data.get('token')!='123456': return fulfill(route,400,{'code':'otp_expired','msg':'Token has expired or is invalid'})
    u=make_user(data.get('email','person@example.test'),True)
    return fulfill(route,200,session(u))
@@ -44,14 +46,26 @@ def run_case(browser, name, setup, actions):
    if 'refresh_token' in url: u=make_user(); return fulfill(route,200,session(u))
    u=make_user(data.get('email','person@example.test'),state['confirmed'])
    return fulfill(route,200,session(u))
-  if '/auth/v1/recover' in url: return fulfill(route,200,{})
+  if '/auth/v1/recover' in url:
+   state.setdefault('recovery_requests',[]).append(data.get('email'))
+   if state.get('send_error'): return fulfill(route,429,{'code':'over_email_send_rate_limit','msg':'Email rate limit exceeded'})
+   return fulfill(route,200,{})
   if '/auth/v1/logout' in url: return fulfill(route,204,{})
   if '/auth/v1/user' in url:
-   if method=='PUT': state['password_updated']=data.get('password')=='updated-password-123'; return fulfill(route,200,make_user())
+   if method=='PUT':
+    state['updates']=state.get('updates',0)+1
+    if state.get('weak_password'): return fulfill(route,422,{'code':'weak_password','msg':'weak_password'})
+    state['password_updated']=data.get('password')=='updated-password-123' and req.headers.get('authorization')=='Bearer '+ACCESS_TOKEN
+    return fulfill(route,200,make_user())
    return fulfill(route,200,make_user())
   if '/functions/v1/account-status' in url:
    return fulfill(route,200,{'active':state['is_admin'] or not state.get('pending',False) and not state.get('expired',False),'expires_at':'2020-01-01T00:00:00Z' if state.get('expired') else None if state.get('pending') or state['is_admin'] else '2027-01-01T00:00:00Z','is_admin':state['is_admin'],'reason':'pending_approval' if state.get('pending') else 'expired' if state.get('expired') else 'active'})
   if '/functions/v1/admin-users' in url:
+   if data.get('action')=='reset_password':
+    state['correct_reset']=data.pop('password',None)=='new-user-password-456'
+    state['admin_requests'].append({'body':data,'authorization':req.headers.get('authorization')})
+    if state.get('reset_error'): return fulfill(route,503,{'error':'password_reset_failed'})
+    return fulfill(route,200,{'ok':True})
    state['admin_requests'].append({'body':data,'authorization':req.headers.get('authorization')})
    if data.get('action')=='list': return fulfill(route,200,{'users':state['users']})
    if data.get('action')=='delete':
@@ -94,8 +108,79 @@ def test_password_mismatch(state,p):
 
 def test_duplicate(state,p):
  state['duplicate']=True; p.locator('[data-open-auth="signup"]').first.click(); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-submit').click(); p.locator('#auth-message.error').get_by_text('该帐户已被注册，请直接登录。', exact=True).wait_for(); assert not p.locator('#otp-wrap').is_visible()
+def request_code(state,p):
+ open_login(state,p)
+ p.locator('#auth-password').fill('unused-password')
+ p.locator('#forgot-button').click()
+ assert p.locator('#auth-title').inner_text()=='找回密码'
+ assert not p.locator('#auth-password').is_visible() and not p.locator('#auth-password').input_value()
+ p.locator('#auth-email').fill('person@example.test')
+ p.locator('#auth-submit').click()
+
+def set_password(state,p):
+ p.locator('#auth-title').get_by_text('设置新密码').wait_for()
+ assert p.locator('#auth-email').is_disabled() and not p.locator('#auth-otp').is_visible()
+ p.locator('#auth-password').fill('updated-password-123')
+ p.locator('#auth-password-confirm').fill('mismatch-password')
+ p.locator('#auth-submit').click()
+ assert '不一致' in p.locator('#auth-message').inner_text() and not state.get('updates')
+ p.locator('#auth-password-confirm').fill('updated-password-123')
+ p.locator('#auth-submit').click()
+ p.locator('#auth-message').get_by_text('密码已更新').wait_for()
+ assert state['password_updated'] and not p.locator('#auth-email').is_disabled()
+ assert p.locator('#auth-password').get_attribute('autocomplete')=='current-password'
+ assert p.locator('#auth-password').input_value()==p.locator('#auth-password-confirm').input_value()==''
+ assert not p.evaluate('localStorage.getItem("sb-fixture-auth-token")') and not p.locator('#header-account').is_visible()
+
 def test_forgot(state,p):
- open_login(state,p); p.locator('#auth-email').fill('person@example.test'); p.locator('#forgot-button').click(); p.locator('#auth-message').get_by_text('密码重置链接已发送').wait_for(); assert p.locator('#auth-message').get_attribute('class').find('error')<0
+ request_code(state,p)
+ otp=p.locator('#auth-otp'); otp.wait_for()
+ assert p.locator('#auth-email').is_disabled() and p.locator('#resend-code').is_disabled()
+ assert state['recovery_requests']==['person@example.test']
+ assert not p.locator('#password-wrap').is_visible()
+ for width,height in [(390,844),(320,480),(1280,900)]:
+  p.set_viewport_size({'width':width,'height':height})
+  assert p.locator('#auth-dialog').evaluate('el => el.scrollWidth<=el.clientWidth+1')
+ otp.fill('12a'); p.locator('#auth-submit').click()
+ assert '六位数字' in p.locator('#auth-message').inner_text() and not state.get('verifications')
+ otp.fill('000000'); p.locator('#auth-submit').click()
+ p.locator('#auth-message.error').get_by_text('验证码已过期').wait_for()
+ assert otp.is_visible() and not state.get('updates')
+ otp.fill('123456'); p.locator('#auth-submit').click()
+ set_password(state,p)
+ assert state['verifications']==[('person@example.test','recovery')]*2
+
+def test_recovery_retry(state,p):
+ p.clock.install()
+ state['send_error']=True
+ request_code(state,p)
+ p.locator('#auth-message.error').get_by_text('频繁').wait_for()
+ state['send_error']=False
+ p.locator('#auth-submit').click(); p.locator('#auth-otp').wait_for()
+ p.locator('#change-email').click(); p.locator('#auth-submit').click()
+ assert len(state['recovery_requests'])==2 and p.locator('#resend-code').is_disabled()
+ p.clock.fast_forward(61000)
+ p.locator('#resend-code').click(); p.locator('#resend-code:disabled').get_by_text('秒后重发').wait_for()
+ p.locator('#auth-submit:enabled').wait_for()
+ assert len(state['recovery_requests'])==3
+ p.locator('#auth-otp').fill('123456'); p.locator('#auth-submit').click()
+ p.locator('#auth-password').wait_for()
+ state['weak_password']=True
+ for sel in ['#auth-password','#auth-password-confirm']: p.locator(sel).fill('updated-password-123')
+ p.locator('#auth-submit').click(); p.locator('#auth-message.error').get_by_text('密码强度不足').wait_for()
+ state['weak_password']=False
+ p.locator('#auth-submit').click(); p.locator('#auth-message').get_by_text('密码已更新').wait_for()
+ assert len(state['verifications'])==1 and state['password_updated']
+
+def test_recovery_cancel(state,p):
+ request_code(state,p)
+ p.locator('#auth-otp').fill('123456'); p.locator('#auth-submit').click()
+ p.locator('#auth-password').fill('will-not-save'); p.keyboard.press('Escape')
+ p.locator('#auth-dialog').wait_for(state='hidden')
+ open_login(state,p)
+ assert not p.locator('#auth-password').input_value() and not state.get('updates')
+ assert not p.evaluate('localStorage.getItem("sb-fixture-auth-token")')
+
 def test_unverified(state,p):
  state['confirmed']=False; open_login(state,p); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-password').fill('Password123!'); p.locator('#auth-submit').click(); p.locator('#otp-wrap').wait_for(state='visible'); assert '请先验证邮箱' in p.locator('#auth-message').inner_text()
 def test_normal(state,p):
@@ -124,7 +209,7 @@ def test_admin_layout(state,p):
  panel.evaluate('el => Promise.all(el.getAnimations().map(a => a.finished))')
  rows=p.locator('#admin-rows tr')
  assert rows.first.locator('button, input').count()==0
- assert rows.nth(1).locator('button').count()==4
+ assert rows.nth(1).locator('button').count()==5
  assert p.locator('#admin-count').inner_text()=='共 14 个账号'
  for width,height in [(1440,900),(1120,720),(768,850),(390,844),(320,480)]:
   p.set_viewport_size({'width':width,'height':height})
@@ -226,7 +311,42 @@ def test_admin(state,p):
 def test_expired(state,p):
  state['expired']=True; open_login(state,p); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-password').fill('Password123!'); p.locator('#auth-submit').click(); p.locator('#account-dialog').wait_for(state='visible'); assert p.locator('#account-state').inner_text()=='已到期'
 def test_password_recovery(state,p):
- p.evaluate('(value)=>localStorage.setItem("sb-fixture-auth-token",JSON.stringify(value))', session(make_user())); p.goto(BASE+'?recovery=1#type=recovery',wait_until='domcontentloaded'); p.locator('#auth-dialog').wait_for(state='visible',timeout=10000); p.locator('#auth-title').get_by_text('设置新密码').wait_for(timeout=10000); assert p.locator('#auth-password').is_visible(); assert p.locator('#auth-email').is_disabled(); p.locator('#auth-password').fill('updated-password-123'); p.locator('#auth-submit').click(); p.locator('#auth-message').get_by_text('密码已更新').wait_for(timeout=10000); assert state['password_updated']; assert not p.locator('#auth-email').is_disabled(); assert p.locator('#auth-password').get_attribute('autocomplete')=='current-password'
+ p.goto(BASE+'?recovery=1#type=recovery&access_token='+ACCESS_TOKEN+'&expires_in=3600&refresh_token=refresh-fixture&token_type=bearer',wait_until='domcontentloaded')
+ set_password(state,p)
+
+def test_incomplete_link(state,p):
+ p.evaluate('(value)=>localStorage.setItem("sb-fixture-auth-token",JSON.stringify(value))',session(make_user()))
+ p.goto(BASE+'?recovery=1#type=recovery',wait_until='domcontentloaded')
+ p.locator('#auth-message').get_by_text('重置链接已失效').wait_for()
+ assert not p.locator('#auth-password').is_visible() and not state.get('updates')
+
+def test_admin_password(state,p):
+ state['users'][0]['is_admin']=True
+ open_admin(state,p)
+ assert p.locator('[data-action="password"]').count()==1
+ p.locator('#admin-search').fill('sample@')
+ button=p.locator('[data-action="password"]'); button.click()
+ modal=p.locator('#admin-password-dialog'); modal.wait_for()
+ assert p.locator('#admin-password-email').inner_text()=='sample@example.test'
+ for width,height in [(390,844),(320,480),(1280,900)]:
+  p.set_viewport_size({'width':width,'height':height})
+  assert modal.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+ password=p.locator('#admin-password'); confirm=p.locator('#admin-password-confirm')
+ submit=p.locator('#admin-password-submit'); error=p.locator('#admin-password-message')
+ password.fill('123'); submit.click(); assert '至少' in error.inner_text()
+ password.fill('new-user-password-456'); confirm.fill('new-user-password-457'); submit.click()
+ assert '不一致' in error.inner_text()
+ p.locator('#admin-password-cancel').click(); modal.wait_for(state='hidden')
+ assert not password.input_value() and not confirm.input_value()
+ assert all(r['body']['action']=='list' for r in state['admin_requests'])
+ button.click(); password.fill('new-user-password-456'); confirm.fill('new-user-password-456')
+ state['reset_error']=True; submit.click(); error.get_by_text('重置密码失败').wait_for()
+ state['reset_error']=False; submit.click(); modal.wait_for(state='hidden')
+ assert not password.input_value() and not confirm.input_value()
+ assert state['correct_reset'] and state['admin_requests'][-1]['authorization']=='Bearer '+ACCESS_TOKEN
+ assert state['admin_requests'][-1]['body']=={'action':'reset_password','user_id':USERS[1]['id'],'email':USERS[1]['email']}
+ assert '已重置 sample@example.test' in p.locator('#admin-message').inner_text()
+ assert p.locator('#admin-search').input_value()=='sample@' and state['users'][1]==USERS[1]
 
 def test_pending(state,p):
  state['pending']=True; open_login(state,p); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-password').fill('Password123!'); p.locator('#auth-submit').click(); p.locator('#account-dialog').wait_for(state='visible')
@@ -235,6 +355,7 @@ def test_pending(state,p):
  assert not p.locator('#open-admin').is_visible()
 
 cases=[('pending_approval',lambda s,p:None,test_pending),('auth_dialog_close',lambda s,p:None,test_auth_dialog_close),('signup_success',lambda s,p:None,test_signup),('password_mismatch',lambda s,p:None,test_password_mismatch),('otp_failure',lambda s,p:None,test_otp_failure),('duplicate',lambda s,p:None,test_duplicate),('forgot_password',lambda s,p:None,test_forgot),('unverified_login',lambda s,p:None,test_unverified),('normal_user',lambda s,p:None,test_normal),('admin_layout',lambda s,p:None,test_admin_layout),('admin_controls',lambda s,p:None,test_admin),('password_update',lambda s,p:None,test_password_recovery),('expired_account',lambda s,p:None,test_expired)]
+cases.extend([(fn.__name__,lambda s,p:None,fn) for fn in (test_admin_password,test_recovery_retry,test_recovery_cancel,test_incomplete_link)])
 with sync_playwright() as pw:
  browser_path=os.environ.get('SHEETMIND_CHROME_PATH') or shutil.which('google-chrome') or shutil.which('chromium') or (r'C:\Program Files\Google\Chrome\Application\chrome.exe' if os.name=='nt' else None)
  browser=pw.chromium.launch(headless=True,**({'executable_path':browser_path} if browser_path else {}))
