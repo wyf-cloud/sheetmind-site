@@ -2,6 +2,7 @@ import './style.css'
 import './demo.css'
 import './redesign.css'
 import './account.css'
+import './admin.css'
 import { renderAccountStatus, renderAccountError } from './account-view.js'
 import './design-motion.js'
 import './demo.js'
@@ -224,7 +225,14 @@ supabase?.auth.onAuthStateChange((event, session) => {
 })
 $('#open-admin').addEventListener('click', async () => { $('#account-dialog').close(); $('#admin-dialog').showModal(); await loadUsers().catch(() => {}) })
 $('#admin-refresh').addEventListener('click', () => { loadUsers().catch(() => {}) })
-$('#admin-search').addEventListener('input', renderUsers)
+$('#admin-search').addEventListener('input', event => {
+  // Keep the search field in place as a centered dialog loses rows.
+  const shell = $('.admin-shell')
+  if (!event.target.value.trim()) shell.style.removeProperty('--search-height')
+  else if (!shell.style.getPropertyValue('--search-height')) shell.style.setProperty('--search-height', `${shell.offsetHeight}px`)
+  $('.admin-table-wrap').scrollTop = 0
+  renderUsers()
+})
 
 const deleteDialog = $('#delete-account-dialog')
 deleteDialog.addEventListener('submit', event => {
@@ -305,7 +313,7 @@ async function adminAction(payload) {
 }
 async function loadUsers() {
   const status = $('#admin-message')
-  status.textContent = '正在读取账号…'
+  setAdminMessage('正在读取账号…')
   try {
     const loaded = []
     let offset = 0
@@ -318,20 +326,59 @@ async function loadUsers() {
       offset = next
     } while (true)
     profiles = loaded
-    status.textContent = `共 ${profiles.length} 个账号`
+    status.textContent = ''
     status.classList.remove('error')
     renderUsers()
     return true
   } catch (error) {
     status.textContent = userFacingError(error, '账号列表读取失败，请稍后重试。')
     status.classList.add('error')
-    $('#admin-rows').innerHTML = '<tr><td colspan="5">没有可显示的数据。</td></tr>'
+    $('#admin-count').textContent = ''
+    $('#admin-rows').innerHTML = '<tr><td class="admin-empty" colspan="4">没有可显示的数据。</td></tr>'
     throw error
   }
 }
+function accountBadge(user) {
+  if (!user.active) return ['suspended', '已暂停']
+  if (user.is_admin) return ['admin', '管理员']
+  if (!user.expires_at) return ['pending', '待管理员授权']
+  if (new Date(user.expires_at).getTime() <= Date.now()) return ['expired', '已到期']
+  return ['active', '已授权']
+}
+function adminRow(user) {
+  const id = escapeHtml(user.id), email = escapeHtml(user.email)
+  const created = escapeHtml(new Date(user.created_at).toLocaleDateString('zh-CN'))
+  const [state, label] = accountBadge(user)
+  const expiry = user.expires_at ? escapeHtml(toLocalInput(user.expires_at)) : ''
+  const period = user.is_admin
+    ? `<span class="admin-readonly">${expiry.replace('T', ' ') || '无需设置'}</span>`
+    : `<label class="admin-period"><span>使用期限（本地时间）</span>
+        <input class="admin-expiry" type="datetime-local" data-expiry="${id}" value="${expiry}" aria-label="${email} 使用期限">
+      </label>`
+  const actions = user.is_admin
+    ? `<span class="admin-protected">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>
+        管理员账号受保护
+      </span>`
+    : `<div class="admin-row-actions" role="group" aria-label="${email} 的账号操作">
+        <button type="button" data-action="save" data-id="${id}">保存期限</button>
+        <button type="button" data-action="toggle" data-id="${id}">${user.active ? '暂停' : '恢复'}</button>
+        <button type="button" data-action="revoke" data-id="${id}" aria-label="${email} 撤销授权" title="${user.expires_at ? '清除当前使用期限' : '该账号当前没有有效使用期限'}">${user.expires_at ? '撤销授权' : '已撤销'}</button>
+        <button type="button" class="admin-danger" data-action="delete" data-id="${id}">删除</button>
+      </div>`
+  return `<tr class="admin-record">
+    <td class="admin-info"><strong dir="auto">${email}</strong><span>创建于 ${created}</span></td>
+    <td class="admin-state"><span class="admin-badge" data-state="${state}">${label}</span></td>
+    <td class="admin-validity${user.is_admin && !expiry ? ' admin-no-period' : ''}">${period}</td>
+    <td class="admin-controls">${actions}</td>
+  </tr>`
+}
 function renderUsers() {
-  const query=$('#admin-search').value.trim().toLowerCase(), users=profiles.filter(user=>user.email.toLowerCase().includes(query))
-  $('#admin-rows').innerHTML=users.length ? users.map(user=>`<tr><td>${escapeHtml(user.email)}</td><td>${escapeHtml(new Date(user.created_at).toLocaleDateString('zh-CN'))}</td><td><input class="admin-expiry" type="datetime-local" data-expiry="${escapeHtml(user.id)}" value="${user.expires_at ? escapeHtml(toLocalInput(user.expires_at)) : ''}" ${user.is_admin ? 'disabled' : ''} aria-label="${escapeHtml(user.email)} 使用期限"></td><td>${!user.active ? '已暂停' : user.is_admin ? '管理员' : !user.expires_at ? '待管理员授权' : new Date(user.expires_at).getTime() <= Date.now() ? '已到期' : '已授权'}</td><td><div class="admin-row-actions">${user.is_admin ? '<span>管理员账号</span>' : `<button data-action="save" data-id="${escapeHtml(user.id)}">保存期限</button><button data-action="toggle" data-id="${escapeHtml(user.id)}">${user.active ? '暂停' : '恢复'}</button><button data-action="revoke" data-id="${escapeHtml(user.id)}" aria-label="${escapeHtml(user.email)} 撤销授权" title="${user.expires_at ? '清除当前使用期限' : '该账号当前没有有效使用期限'}">${user.expires_at ? '撤销授权' : '已撤销'}</button><button class="admin-danger" data-action="delete" data-id="${escapeHtml(user.id)}">删除</button>`}</div></td></tr>`).join('') : '<tr><td colspan="5">没有匹配的账号。</td></tr>'
+  const query = $('#admin-search').value.trim().toLowerCase()
+  const users = profiles.filter(user => user.email.toLowerCase().includes(query))
+  $('#admin-count').textContent = query ? `匹配 ${users.length} / ${profiles.length}` : `共 ${profiles.length} 个账号`
+  $('#admin-rows').innerHTML = users.length ? users.map(adminRow).join('')
+    : `<tr><td class="admin-empty" colspan="4">${query ? '没有匹配的账号。请尝试其他邮箱。' : '暂无账号。'}</td></tr>`
 }
 function toLocalInput(value) { const date = new Date(value); date.setMinutes(date.getMinutes()-date.getTimezoneOffset()); return date.toISOString().slice(0,16) }
 function escapeHtml(value) { return String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char])) }

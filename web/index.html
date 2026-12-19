@@ -126,7 +126,53 @@
       </div>
     </div>
   </dialog>
-  <dialog class="admin-dialog" id="admin-dialog"><div class="admin-shell"><div class="admin-head"><div><span class="section-index">SHEETMIND / ADMIN</span><h2>账号管理</h2></div><button class="dialog-close" aria-label="关闭">×</button></div><div class="admin-toolbar"><input id="admin-search" type="search" placeholder="搜索邮箱"/><button class="button button-light" id="admin-refresh">刷新列表</button></div><div class="admin-message" id="admin-message" role="status"></div><div class="admin-table-wrap"><table><thead><tr><th>邮箱</th><th>创建时间</th><th>使用期限</th><th>状态</th><th>管理</th></tr></thead><tbody id="admin-rows"><tr><td colspan="5">加载账号列表…</td></tr></tbody></table></div><p class="admin-note">新注册用户默认待授权。选择未来的截止时间并点击“保存期限”后生效。恢复账号不会自动授予期限，撤销授权会清除期限。变更在插件下次联网校验时生效，离线凭据最长保留 72 小时且不超过原截止时间。删除将永久移除登录账号及相关资料，管理员账号受保护。</p></div></dialog>
+  <dialog class="admin-dialog" id="admin-dialog" aria-labelledby="admin-title">
+    <div class="admin-shell">
+      <header class="admin-head">
+        <div class="admin-title-group">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="3.5"/><path d="M2 20v-1.5a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5V20M16 4a3.5 3.5 0 0 1 0 6.5M19 14a5 5 0 0 1 3 4.5V20"/></svg>
+          <h2 id="admin-title" autofocus tabindex="-1">账号管理</h2>
+          <span id="admin-count" aria-live="polite"></span>
+        </div>
+        <div class="admin-toolbar">
+          <label class="admin-search-box">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
+            <input id="admin-search" type="search" placeholder="搜索邮箱" aria-label="搜索邮箱" aria-controls="admin-rows"/>
+          </label>
+          <button type="button" id="admin-refresh">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v5h-5M4 19v-5h5M20 10a8.2 8.2 0 0 0-15-3M4 14a8.2 8.2 0 0 0 15 3"/></svg>刷新列表
+          </button>
+        </div>
+        <button class="dialog-close" type="button" aria-label="关闭账号管理"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      </header>
+      <div class="admin-message" id="admin-message" role="status"></div>
+      <div class="admin-table-wrap" tabindex="0" role="region" aria-label="账号列表">
+        <table aria-label="账号与使用期限">
+          <thead><tr>
+            <th scope="col">账号信息</th>
+            <th scope="col">状态</th>
+            <th scope="col">使用期限<span>（本地时间）</span></th>
+            <th scope="col">账号操作</th>
+          </tr></thead>
+          <tbody id="admin-rows"><tr><td class="admin-empty" colspan="4">加载账号列表…</td></tr></tbody>
+        </table>
+      </div>
+      <details class="admin-help">
+        <summary>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.5"/></svg>
+          <span>授权与删除说明</span>
+          <span class="admin-tip">为新账号选择截止时间后，点击“保存期限”即可授权。</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </summary>
+        <ul>
+          <li>新账号默认待授权。选择未来的截止时间，点击“保存期限”即可授权。</li>
+          <li>撤销授权会清除使用期限，恢复账号不会自动授予期限。</li>
+          <li>变更在插件下次联网校验时生效。离线凭据最长保留 72 小时，且不超过原截止时间。</li>
+          <li>删除会永久移除登录账号和相关资料。管理员账号受保护。</li>
+        </ul>
+      </details>
+    </div>
+  </dialog>
   <dialog id="delete-account-dialog" aria-labelledby="delete-account-title" aria-describedby="delete-account-email delete-account-description">
     <form class="delete-confirm-card" method="dialog">
       <div class="delete-confirm-heading">

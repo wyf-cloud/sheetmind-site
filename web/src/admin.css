@@ -1,0 +1,207 @@
+/* Matches the account panel, with space for keyboard and touch controls. */
+#admin-dialog {
+  --forest: #193e34;
+  --text: #203c33;
+  --secondary: #56685f;
+  --divider: #dfe7e2;
+  --gutter: 28px;
+  --available: calc(100dvh - 48px);
+  width: 1240px;
+  max-width: calc(100vw - 48px);
+  max-height: var(--available);
+  margin: auto;
+  padding: 0;
+  border: 1px solid #cfdcd5;
+  border-radius: 22px;
+  background: white;
+  color: var(--text);
+  color-scheme: light;
+  font: 16px/1.5 'Manrope', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 28px 100px #07191159;
+  overscroll-behavior: contain;
+}
+#admin-dialog .admin-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: var(--search-height, auto);
+  max-height: calc(var(--available) - 2px);
+  padding: 0;
+  background: white;
+  color: inherit;
+}
+#admin-dialog svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+#admin-dialog :focus-visible { outline: 3px solid #38745a; outline-offset: 2px }
+#admin-dialog button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 7px 12px;
+  border: 1px solid #cddbd3;
+  border-radius: 9px;
+  background: white;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+#admin-dialog button:hover { background: #eef5f0; border-color: #94aca0 }
+#admin-dialog button:disabled { cursor: wait; opacity: .58 }
+
+/* The search and result count stay in view when a long list scrolls. */
+#admin-dialog .admin-head {
+  display: grid;
+  grid-template-columns: 1fr minmax(320px, 450px) auto;
+  align-items: center;
+  gap: 20px;
+  padding: 24px var(--gutter);
+  color: white;
+  background: var(--forest);
+}
+.admin-title-group { display: flex; align-items: center; gap: 12px }
+#admin-dialog .admin-title-group svg { width: 30px; height: 30px; color: #d0e6d7 }
+#admin-dialog #admin-title:focus { outline: none }
+#admin-dialog h2 { color: inherit; margin: 0; font-size: 28px; line-height: 1.35; font-weight: 700 }
+#admin-count { padding-left: 16px; margin-left: 4px; border-left: 1px solid #608175; color: #d0e6d7; font-size: 16px }
+#admin-count:empty { display: none }
+#admin-dialog .admin-toolbar { display: flex; flex-wrap: nowrap; margin: 0; gap: 12px; min-width: 0 }
+.admin-search-box { position: relative; flex: 1; min-width: 0 }
+.admin-search-box svg { position: absolute; top: 12px; left: 13px; pointer-events: none; color: var(--secondary) }
+#admin-dialog #admin-search {
+  display: block;
+  width: 100%;
+  max-width: none;
+  height: 44px;
+  padding: 0 12px 0 41px;
+  border: 1px solid transparent;
+  background: white;
+  color: var(--text);
+  font-size: 16px;
+}
+#admin-search::placeholder { color: #60746a }
+#admin-dialog .admin-head button { min-height: 44px; border-color: #66877b; background: #2d5145; color: white }
+#admin-dialog .admin-head button:hover { background: #406858 }
+#admin-dialog .dialog-close { position: static; width: 44px; height: 44px; padding: 0; transform: none }
+#admin-dialog .admin-head :focus-visible { outline-color: #ddedc5 }
+#admin-message { display: block; flex: none; padding: 12px var(--gutter); font-size: 16px; color: #17613f; background: #e9f5ed }
+#admin-message.error { color: #952f2b; background: #fff1ee }
+#admin-message:empty { display: none }
+
+/* Reserve room for the date control and all four actions; wrap long addresses. */
+#admin-dialog .admin-table-wrap { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; border: 0; scroll-padding-top: 56px; outline-offset: -3px }
+#admin-dialog table { width: 100%; min-width: 0; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 16px }
+#admin-dialog th, #admin-dialog td { padding: 17px 10px; text-align: left; color: inherit; border-bottom: 1px solid var(--divider) }
+#admin-dialog th { position: sticky; top: 0; z-index: 1; padding-block: 14px; background: #f0f5f1; color: #42594e; font: inherit; font-weight: 600 }
+#admin-dialog th span { font-size: 14px; font-weight: 500 }
+#admin-dialog th:first-child, #admin-dialog td:first-child { padding-left: var(--gutter) }
+#admin-dialog th:last-child, #admin-dialog td:last-child { padding-right: var(--gutter) }
+#admin-dialog th:nth-child(2) { width: 146px }
+#admin-dialog th:nth-child(3) { width: 270px }
+#admin-dialog th:nth-child(4) { width: 394px }
+#admin-dialog tr:last-child td { border-bottom: 0 }
+#admin-dialog .admin-empty { padding: 44px var(--gutter); text-align: center; color: var(--secondary) }
+.admin-record:hover, .admin-record:focus-within { background: #f8fbf9 }
+.admin-info strong { display: block; font-size: 17px; font-weight: 700; overflow-wrap: anywhere }
+.admin-info span { display: block; color: var(--secondary); font-size: 15px; margin-top: 4px }
+.admin-badge { display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px; border-radius: 8px; font-size: 15px; font-weight: 600; white-space: nowrap; color: #42594e; background: #edf1ee }
+.admin-badge::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor }
+.admin-badge[data-state="active"] { color: #17613f; background: #e9f5ed }
+.admin-badge[data-state="pending"] { color: #805411; background: #fff3da }
+.admin-badge[data-state="expired"] { color: #a33536; background: #fceeee }
+.admin-badge[data-state="admin"] { color: #2c5278; background: #e9f1fa }
+.admin-period span { display: none }
+#admin-dialog .admin-expiry {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  height: 44px;
+  padding: 0 10px;
+  font: 16px/1.5 'Manrope', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid #c5d4cb;
+  border-radius: 9px;
+  background: white;
+  color: var(--text);
+}
+.admin-expiry::-webkit-calendar-picker-indicator { cursor: pointer; padding: 4px; margin: 0 }
+.admin-readonly, .admin-protected { color: var(--secondary) }
+.admin-protected { display: inline-flex; gap: 8px; align-items: center }
+#admin-dialog .admin-row-actions { display: grid; grid-template-columns: 1.4fr 1fr 1.4fr 1fr; gap: 9px }
+#admin-dialog [data-action="save"] { color: white; border-color: var(--forest); background: var(--forest) }
+#admin-dialog [data-action="save"]:hover { background: #2c5645 }
+#admin-dialog .admin-danger { color: #a33b35; border-color: #e7c5c1; background: #fffafa }
+#admin-dialog .admin-danger:hover { color: white; background: #a33b35; border-color: #a33b35 }
+
+.admin-help { flex: none; max-height: 32dvh; overflow: auto; border-top: 1px solid var(--divider); background: #f7f9f7; font-size: 15px }
+.admin-help summary { display: flex; align-items: center; padding: 16px var(--gutter); gap: 10px; font-weight: 600; list-style: none; cursor: pointer }
+.admin-help summary::-webkit-details-marker { display: none }
+#admin-dialog .admin-help summary:focus-visible { outline-offset: -4px }
+.admin-help summary svg:last-child { margin-left: auto }
+.admin-help[open] summary svg:last-child { transform: rotate(180deg) }
+.admin-help ul { margin: 0; padding: 0 var(--gutter) 18px calc(var(--gutter) + 30px); line-height: 1.8; color: var(--secondary) }
+.admin-tip { margin-left: 10px; font-weight: 400; color: var(--secondary) }
+.admin-help[open] .admin-tip { display: none }
+
+/* Reflow the same controls rather than creating a second mobile form. */
+@media (max-width: 1119px) {
+  #admin-dialog { --gutter: 22px }
+  #admin-dialog .admin-table-wrap { scroll-padding-top: 0 }
+  #admin-dialog table, #admin-dialog tbody, #admin-dialog tr, #admin-dialog td { display: block }
+  #admin-dialog thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden }
+  #admin-dialog tr.admin-record { display: grid; grid-template-columns: minmax(0, 1fr) minmax(390px, 52%); gap: 12px 24px; align-items: center; padding: 20px var(--gutter) }
+  #admin-dialog .admin-record + .admin-record { border-top: 1px solid var(--divider) }
+  #admin-dialog .admin-record td { min-width: 0; padding: 0; border: 0 }
+  .admin-state { grid-area: 2 / 1 }
+  .admin-period { display: flex; align-items: center; gap: 10px }
+  .admin-period span { display: block; flex: none; font-size: 15px; color: var(--secondary) }
+  #admin-dialog .admin-row-actions button { min-height: 44px }
+}
+@media (max-width: 899px) {
+  #admin-dialog { --available: calc(100dvh - 24px); max-width: calc(100vw - 24px); border-radius: 18px }
+  #admin-dialog .admin-head { grid-template-columns: 1fr auto; gap: 14px; padding-block: 16px }
+  #admin-dialog .admin-toolbar { grid-area: 2 / 1 / auto / -1 }
+  #admin-dialog h2 { font-size: 25px }
+  .admin-tip { display: none }
+  .admin-help summary { padding-block: 13px }
+}
+@media (max-width: 739px) {
+  #admin-dialog { --gutter: 18px; width: 580px }
+  #admin-dialog tr.admin-record { grid-template-columns: minmax(0, 1fr) auto; gap: 10px 6px; padding-block: 18px }
+  #admin-dialog .admin-record .admin-info { display: contents }
+  .admin-info strong, .admin-validity, .admin-controls { grid-column: 1 / -1 }
+  .admin-info span { margin: 0; font-size: 14px }
+  .admin-state { grid-area: auto }
+  .admin-badge { font-size: 14px; padding: 4px 8px }
+  .admin-period { display: block; margin: 3px 0 2px }
+  .admin-period span { margin-bottom: 6px; font-size: 14px }
+  #admin-dialog .admin-record .admin-no-period { display: none }
+  .admin-readonly::before { content: "使用期限：" }
+  .admin-protected { font-size: 15px }
+}
+@media (max-width: 470px) {
+  #admin-dialog { --gutter: 16px }
+  #admin-dialog .admin-row-actions { grid-template-columns: 1fr 1fr }
+  #admin-dialog .admin-toolbar { gap: 8px }
+  #admin-dialog .admin-title-group { gap: 8px }
+  #admin-dialog .admin-title-group svg { width: 24px; height: 24px }
+  #admin-dialog h2 { font-size: 23px }
+  #admin-count { font-size: 14px; margin-left: 2px; padding-left: 10px }
+}
+@media (max-width: 370px) {
+  #admin-dialog { --gutter: 12px }
+  #admin-dialog .admin-title-group svg, #admin-refresh svg { display: none }
+  #admin-dialog .admin-head { gap: 10px }
+  #admin-dialog #admin-refresh { padding-inline: 10px }
+}
+@media (max-height: 520px) {
+  #admin-dialog .admin-head { padding-block: 10px; gap: 8px }
+  .admin-help summary { padding-block: 10px }
+}
+@media (max-height: 400px) {
+  #admin-dialog .admin-shell { height: auto; max-height: none; overflow: visible }
+  #admin-dialog .admin-table-wrap, .admin-help { max-height: none; overflow: visible }
+}

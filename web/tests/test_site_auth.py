@@ -103,8 +103,59 @@ def test_normal(state,p):
  p.locator('#account-dialog .dialog-close').click(); p.locator('#account-dialog').wait_for(state='hidden'); assert p.locator('#header-account').is_visible(); assert p.locator('#header-login').evaluate('(e)=>e.hidden'); assert p.locator('#header-signup').evaluate('(e)=>e.hidden')
  p.reload(wait_until='domcontentloaded'); assert p.locator('#header-account').is_visible(); assert not p.locator('#account-dialog').evaluate('(e)=>e.open')
  p.locator('#header-account').click(); assert p.locator('#account-email').inner_text()=='person@example.test'; p.locator('#account-logout').click(); p.locator('#account-dialog').wait_for(state='hidden'); assert p.locator('#header-login').is_visible(); assert p.locator('#header-signup').is_visible(); assert p.locator('#header-account').evaluate('(e)=>e.hidden')
+def open_admin(state,p):
+ state['is_admin']=True
+ open_login(state,p)
+ p.locator('#auth-email').fill('person@example.test')
+ p.locator('#auth-password').fill('Password123!')
+ p.locator('#auth-submit').click()
+ p.locator('#account-dialog').wait_for(state='visible')
+ p.locator('#open-admin').click()
+ p.locator('#admin-rows tr').nth(1).wait_for()
+ assert p.locator('#admin-rows tr').count()==len(state['users'])
+
+def test_admin_layout(state,p):
+ state['users'][0]['is_admin']=True
+ state['users'][1].update(email='very.long.'+'a'*50+'@example.test',active=True,expires_at=None)
+ for i in range(12):
+  state['users'].append(dict(USERS[1],id=f'00000000-0000-4000-8000-{i:012}',email=f'user{i}@example.test'))
+ open_admin(state,p)
+ panel=p.locator('#admin-dialog')
+ panel.evaluate('el => Promise.all(el.getAnimations().map(a => a.finished))')
+ rows=p.locator('#admin-rows tr')
+ assert rows.first.locator('button, input').count()==0
+ assert rows.nth(1).locator('button').count()==4
+ assert p.locator('#admin-count').inner_text()=='共 14 个账号'
+ for width,height in [(1440,900),(1120,720),(768,850),(390,844),(320,480)]:
+  p.set_viewport_size({'width':width,'height':height})
+  problems=panel.evaluate("""el => {
+    const checks = [el,...el.querySelectorAll('.admin-table-wrap, .admin-record, .admin-info strong, input, button')]
+    return checks.filter(e => {
+      const r = e.getBoundingClientRect()
+      const control = e.matches('input,button')
+      return r.left < 0 || r.right > innerWidth || e.scrollWidth > e.clientWidth + 1 ||
+        (control && (r.height < 40 || parseFloat(getComputedStyle(e).fontSize) < 16)) ||
+        (e.matches('strong') && parseFloat(getComputedStyle(e).fontSize) < 17)
+    }).map(e => [e.tagName,e.className,e.id])
+  }""")
+  assert not problems,(width,problems)
+  search=p.locator('#admin-search')
+  y=search.bounding_box()['y']
+  search.fill('very.long')
+  assert rows.count()==1 and p.locator('#admin-count').inner_text()=='匹配 1 / 14'
+  search.fill('no-match')
+  assert '没有匹配的账号' in p.locator('#admin-rows').inner_text()
+  assert abs(search.bounding_box()['y']-y)<1
+  search.fill('')
+  assert rows.count()==14
+ p.locator('.admin-help summary').click()
+ assert p.locator('.admin-help ul').is_visible()
+ assert all(r['body']['action']=='list' for r in state['admin_requests'])
+ p.locator('#admin-dialog .dialog-close').click()
+ panel.wait_for(state='hidden',timeout=2000)
+
 def test_admin(state,p):
- state['is_admin']=True; open_login(state,p); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-password').fill('Password123!'); p.locator('#auth-submit').click(); p.locator('#account-dialog').wait_for(state='visible'); p.locator('#open-admin').click(); p.locator('#admin-rows tr').nth(1).wait_for(); assert p.locator('#admin-rows tr').count()==2
+ open_admin(state,p)
  assert 'unverified@example.test' not in p.locator('#admin-rows').inner_text()
  assert p.locator('#open-admin').inner_text()=='管理员设置 ↗'
  p.locator('#admin-search').fill('sample@'); assert p.locator('#admin-rows tr').count()==1
@@ -183,7 +234,7 @@ def test_pending(state,p):
  assert '尚未设置' in p.locator('#account-expiry').inner_text()
  assert not p.locator('#open-admin').is_visible()
 
-cases=[('pending_approval',lambda s,p:None,test_pending),('auth_dialog_close',lambda s,p:None,test_auth_dialog_close),('signup_success',lambda s,p:None,test_signup),('password_mismatch',lambda s,p:None,test_password_mismatch),('otp_failure',lambda s,p:None,test_otp_failure),('duplicate',lambda s,p:None,test_duplicate),('forgot_password',lambda s,p:None,test_forgot),('unverified_login',lambda s,p:None,test_unverified),('normal_user',lambda s,p:None,test_normal),('admin_controls',lambda s,p:None,test_admin),('password_update',lambda s,p:None,test_password_recovery),('expired_account',lambda s,p:None,test_expired)]
+cases=[('pending_approval',lambda s,p:None,test_pending),('auth_dialog_close',lambda s,p:None,test_auth_dialog_close),('signup_success',lambda s,p:None,test_signup),('password_mismatch',lambda s,p:None,test_password_mismatch),('otp_failure',lambda s,p:None,test_otp_failure),('duplicate',lambda s,p:None,test_duplicate),('forgot_password',lambda s,p:None,test_forgot),('unverified_login',lambda s,p:None,test_unverified),('normal_user',lambda s,p:None,test_normal),('admin_layout',lambda s,p:None,test_admin_layout),('admin_controls',lambda s,p:None,test_admin),('password_update',lambda s,p:None,test_password_recovery),('expired_account',lambda s,p:None,test_expired)]
 with sync_playwright() as pw:
  browser_path=os.environ.get('SHEETMIND_CHROME_PATH') or shutil.which('google-chrome') or shutil.which('chromium') or (r'C:\Program Files\Google\Chrome\Application\chrome.exe' if os.name=='nt' else None)
  browser=pw.chromium.launch(headless=True,**({'executable_path':browser_path} if browser_path else {}))
