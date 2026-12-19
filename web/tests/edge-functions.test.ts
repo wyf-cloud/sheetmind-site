@@ -11,7 +11,7 @@ const privatePem = '-----BEGIN PRIVATE KEY-----\n' + btoa(String.fromCharCode(..
 function assert(ok: unknown, message = 'assertion failed'): asserts ok { if (!ok) throw new Error(message) }
 function response(body: unknown, status = 200, headers: HeadersInit = {}) { return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } }) }
 function decode(value: string) { return Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), char => char.charCodeAt(0)) }
-function fixture(options: { admin?: boolean, confirmed?: boolean, expired?: boolean, suspended?: boolean, authError?: boolean, rpcError?: string, missing?: boolean, noKey?: boolean, total?: number } = {}) {
+function fixture(options: { admin?: boolean, confirmed?: boolean, expired?: boolean, suspended?: boolean, authError?: boolean, rpcError?: string, missing?: boolean, noKey?: boolean, total?: number, pending?: boolean } = {}) {
   const calls: { path: string, body: Record<string, unknown>, headers: Headers }[] = []
   const env: Record<string, string> = { SUPABASE_URL: 'https://fixture.supabase.test', SUPABASE_ANON_KEY: 'fixture-anon', SUPABASE_SERVICE_ROLE_KEY: 'fixture-service', ENTITLEMENT_PRIVATE_KEY: options.noKey ? '' : privatePem }
   const deps: Dependencies = {
@@ -23,7 +23,7 @@ function fixture(options: { admin?: boolean, confirmed?: boolean, expired?: bool
       if (url.pathname === '/auth/v1/user') return options.authError ? response({ message: 'invalid token' }, 401) : response({ id: USER, email: 'admin@example.test', email_confirmed_at: options.confirmed === false ? null : '2029-01-01T00:00:00Z', aud: 'authenticated' })
       if (url.pathname.endsWith('/rpc/account_entitlement')) {
         if (options.rpcError) return response({ message: options.rpcError }, 500)
-        return response(options.missing ? [] : [{ active: !options.suspended, expires_at: options.expired ? '2029-12-31T23:59:59Z' : null, is_admin: Boolean(options.admin), reason: options.suspended ? 'suspended' : options.expired ? 'expired' : 'active' }])
+        return response(options.missing ? [] : [{ active: !options.suspended, expires_at: options.expired ? '2029-12-31T23:59:59Z' : options.pending || options.admin ? null : '2030-02-01T00:00:00Z', is_admin: Boolean(options.admin), reason: options.suspended ? 'suspended' : options.expired ? 'expired' : 'active' }])
       }
       if (url.pathname.endsWith('/rpc/admin_update_entitlement')) return options.rpcError ? response({ message: options.rpcError }, 400) : response(null)
       if (url.pathname.endsWith('/account_profiles') && url.searchParams.get('select') === 'is_admin') return response({ is_admin: Boolean(options.admin) })
@@ -55,7 +55,7 @@ for (const [name, options, status, error] of [
   assert(result.status === status && (await result.json()).error === error)
 })
 for (const [name, options, reason] of [
-  ['expiry', { expired: true }, 'expired'], ['suspension', { suspended: true }, 'suspended'], ['suspension before expiry', { suspended: true, expired: true }, 'suspended'],
+  ['unapproved account even with a legacy active flag', { pending: true }, 'pending_approval'], ['expiry', { expired: true }, 'expired'], ['suspension', { suspended: true }, 'suspended'], ['suspension before expiry', { suspended: true, expired: true }, 'suspended'],
 ] as const) Deno.test('account status signs inactive state for ' + name, async () => {
   const { deps } = fixture(options), body = await (await createAccountStatusHandler(deps)(request())).json()
   const claims = JSON.parse(new TextDecoder().decode(decode(body.offline_token.split('.')[1])))
@@ -104,13 +104,13 @@ for (const [payload, expected] of [
   [{ action: 'promote', user_id: TARGET }, 'invalid_request'],
   [{ action: 'suspend', user_id: 'invalid' }, 'invalid_request'],
   [{ action: 'list', offset: -1 }, 'invalid_request'],
-  [{ action: 'set_expiry', user_id: TARGET, expires_at: 'bad-date' }, 'invalid_expiry'],
+  [{ action: 'set_expiry', user_id: TARGET, expires_at: '2020-01-01T00:00:00Z' }, 'invalid_expiry'],
   [{ action: 'set_expiry', user_id: TARGET, expires_at: 123 }, 'invalid_expiry'],
 ] as const) Deno.test('administrator rejects invalid payload ' + JSON.stringify(payload), async () => {
   const { deps, calls } = fixture({ admin: true }), result = await createAdminUsersHandler(deps)(request(payload))
   assert(result.status === 400 && (await result.json()).error === expected && calls.length === 2)
 })
-for (const [error, status] of [['self_protection', 400], ['account_not_found', 404], ['admin_required', 403], ['database unavailable', 503]] as const) Deno.test('administrator handles RPC error ' + error, async () => {
+for (const [error, status] of [['self_protection', 400], ['account_not_found', 404], ['admin_required', 403], ['invalid_expiry', 400], ['database unavailable', 503]] as const) Deno.test('administrator handles RPC error ' + error, async () => {
   const { deps } = fixture({ admin: true, rpcError: error }), result = await createAdminUsersHandler(deps)(request({ action: 'suspend', user_id: TARGET }))
   assert(result.status === status)
 })

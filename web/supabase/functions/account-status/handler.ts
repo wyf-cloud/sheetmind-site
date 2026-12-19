@@ -29,9 +29,10 @@ export function createAccountStatusHandler(deps: Dependencies) {
       const now = Math.floor((deps.now?.() ?? Date.now()) / 1000)
       const expiresAt = row.expires_at ? Math.floor(new Date(row.expires_at).getTime() / 1000) : null
       if (expiresAt !== null && !Number.isFinite(expiresAt)) throw new Error('invalid_account_expiry')
-      const active = Boolean(row.active) && (expiresAt === null || expiresAt > now)
-      const reason = row.reason === 'suspended' ? 'suspended' : expiresAt !== null && expiresAt <= now ? 'expired' : row.reason
-      const payload = { sub: user.id, iss: 'sheetmind', aud: 'sheetmind-plugin', iat: now, nbf: now, exp: now + 259200, entitlement_until: expiresAt, active }
+      const isAdmin = row.is_admin === true
+      const active = Boolean(row.active) && (isAdmin || (expiresAt !== null && expiresAt > now))
+      const reason = row.reason === 'suspended' ? 'suspended' : !isAdmin && expiresAt === null ? 'pending_approval' : !isAdmin && expiresAt !== null && expiresAt <= now ? 'expired' : active ? 'active' : row.reason
+      const payload = { sub: user.id, iss: 'sheetmind', aud: 'sheetmind-plugin', iat: now, nbf: now, exp: now + 259200, entitlement_until: expiresAt, is_admin: isAdmin, active }
       const head = base64url(encoder.encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' })))
       const body = base64url(encoder.encode(JSON.stringify(payload)))
       const signingInput = `${head}.${body}`

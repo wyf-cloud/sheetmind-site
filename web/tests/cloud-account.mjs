@@ -42,7 +42,7 @@ try{
  if(signedInAdmin.error)throw signedInAdmin.error
  const adminToken=signedInAdmin.data.session.access_token
  let result=await edge('account-status',token)
- check('new verified account is immediately active and indefinitely valid',result.status===200&&result.body.active&&result.body.expires_at===null&&!result.body.is_admin)
+ check('new verified account waits for administrator approval',result.status===200&&!result.body.active&&result.body.reason==='pending_approval'&&result.body.expires_at===null&&!result.body.is_admin)
  const parts=result.body.offline_token.split('.'), claims=JSON.parse(Buffer.from(parts[1],'base64url').toString('utf8'))
  const publicPem=await readFile(path.join(root,'src/SheetMind.Core/EntitlementPublicKey.pem'),'utf8')
  const publicKey=await webcrypto.subtle.importKey('spki',Buffer.from(publicPem.replace(/-----[^-]+-----/g,'').replace(/\s/g,''),'base64'),{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify'])
@@ -60,7 +60,7 @@ try{
  check('administrator can list the two test accounts',result.status===200&&result.body.users.some(item=>item.id===userId))
  result=await edge('admin-users',adminToken,{action:'suspend',user_id:adminId})
  check('administrator self-suspension is blocked',result.status===400&&result.body.error==='self_protection')
- for(const [action,expiry,active,reason] of [['suspend',null,false,'suspended'],['activate',null,true,'active'],['set_expiry',new Date(Date.now()-60000).toISOString(),false,'expired'],['set_expiry',new Date(Date.now()+3600000).toISOString(),true,'active'],['set_expiry',null,true,'active']]){
+ for(const [action,expiry,active,reason] of [['suspend',null,false,'suspended'],['activate',null,false,'pending_approval'],['set_expiry',new Date(Date.now()+3600000).toISOString(),true,'active'],['set_expiry',null,false,'pending_approval']]){
   const changed=await edge('admin-users',adminToken,{action,user_id:userId,expires_at:expiry})
   const status=await edge('account-status',token)
   check(`live administrator ${action} ${expiry===null?'without expiry':active?'future expiry':'past expiry'}`,changed.status===200&&status.status===200&&status.body.active===active&&status.body.reason===reason)
@@ -68,7 +68,7 @@ try{
  rows=await user.from('account_audit').select('id')
  check('ordinary user cannot see populated audit history',!rows.error&&rows.data.length===0)
  rows=await adminClient.from('account_audit').select('id').eq('target_user_id',userId)
- check('administrator can read the persisted audit trail',!rows.error&&rows.data.length>=5)
+ check('administrator can read the persisted audit trail',!rows.error&&rows.data.length>=4)
  const recovery=await admin.auth.admin.generateLink({type:'recovery',email})
  if(recovery.error)throw recovery.error
  const recoveryClient=createClient(url,anon,options), recovered=await recoveryClient.auth.verifyOtp({token_hash:recovery.data.properties.hashed_token,type:'recovery'})
@@ -76,6 +76,7 @@ try{
  const newPassword=password+'-updated'
  const updated=await recoveryClient.auth.updateUser({password:newPassword})
  check('real password recovery token updates the password',!updated.error)
+ await edge('admin-users',adminToken,{action:'set_expiry',user_id:userId,expires_at:new Date(Date.now()+3600000).toISOString()})
  const login=await user.auth.signInWithPassword({email,password:newPassword})
  if(login.error)throw login.error
  const refreshed=await user.auth.refreshSession({refresh_token:login.data.session.refresh_token})

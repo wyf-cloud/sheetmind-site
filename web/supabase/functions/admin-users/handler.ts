@@ -23,18 +23,19 @@ export function createAdminUsersHandler(deps: Dependencies) {
         const offset = input.offset ?? 0
         if (!Number.isSafeInteger(offset) || Number(offset) < 0) return json({ error: 'invalid_request' }, 400)
         const start = Number(offset), limit = 500
-        const { data: users, error: listError, count } = await admin.from('account_profiles').select('user_id,email,active,expires_at,created_at', { count: 'exact' }).order('created_at', { ascending: false }).order('user_id').range(start, start + limit - 1)
+        const { data: users, error: listError, count } = await admin.from('account_profiles').select('user_id,email,active,expires_at,is_admin,created_at', { count: 'exact' }).order('created_at', { ascending: false }).order('user_id').range(start, start + limit - 1)
         if (listError) return json({ error: 'account_lookup_failed' }, 503)
         const result = users || []
         const total = count ?? start + result.length
-        return json({ users: result.map(item => ({ id: item.user_id, email: item.email, active: item.active, expires_at: item.expires_at, created_at: item.created_at })), total, next_offset: start + result.length < total && result.length > 0 ? start + result.length : null })
+        return json({ users: result.map(item => ({ id: item.user_id, email: item.email, active: item.active, expires_at: item.expires_at, is_admin: Boolean(item.is_admin), created_at: item.created_at })), total, next_offset: start + result.length < total && result.length > 0 ? start + result.length : null })
       }
       if (!['suspend', 'activate', 'set_expiry'].includes(String(action)) || typeof input.user_id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.user_id)) return json({ error: 'invalid_request' }, 400)
-      if (action === 'set_expiry' && input.expires_at !== null && (typeof input.expires_at !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(input.expires_at) || Number.isNaN(new Date(input.expires_at).getTime()))) return json({ error: 'invalid_expiry' }, 400)
+      if (action === 'set_expiry' && input.expires_at !== null && (typeof input.expires_at !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(input.expires_at) || Number.isNaN(new Date(input.expires_at).getTime()) || new Date(input.expires_at as string).getTime() <= (deps.now?.() ?? Date.now()))) return json({ error: 'invalid_expiry' }, 400)
       const expiresAt = action === 'set_expiry' && typeof input.expires_at === 'string' ? new Date(input.expires_at).toISOString() : null
       const { error: updateError } = await admin.rpc('admin_update_entitlement', { p_actor: user.id, p_target: input.user_id, p_action: action, p_expires_at: expiresAt })
       if (updateError) {
         if (updateError.message.includes('account_not_found')) return json({ error: 'account_not_found' }, 404)
+        if (updateError.message.includes('invalid_expiry')) return json({ error: 'invalid_expiry' }, 400)
         if (updateError.message.includes('self_protection')) return json({ error: 'self_protection' }, 400)
         if (updateError.message.includes('admin_required')) return json({ error: 'admin_required' }, 403)
         return json({ error: 'account_update_failed' }, 503)

@@ -1,5 +1,5 @@
 ﻿[CmdletBinding()]
-param([string]$BuildConfiguration='Release')
+param([string]$BuildConfiguration='Release',[ValidateSet('active','pending_approval')][string]$ExpectedState='active')
 $ErrorActionPreference='Stop'
 foreach($name in @('SHEETMIND_CLOUD_TEST_URL','SHEETMIND_CLOUD_TEST_ANON','SHEETMIND_CLOUD_TEST_EMAIL','SHEETMIND_CLOUD_TEST_PASSWORD')){
  if(![Environment]::GetEnvironmentVariable($name)){throw "Missing test input $name"}
@@ -24,14 +24,16 @@ try{
  $account=$constructor.Invoke($arguments)
  if(!$account.Configured){throw 'Cloud test configuration was rejected'}
  $status=$account.LoginAsync($env:SHEETMIND_CLOUD_TEST_EMAIL,$env:SHEETMIND_CLOUD_TEST_PASSWORD).GetAwaiter().GetResult()
- if(!$status.Active -or !$account.CanUseCurrent){throw 'Live plugin login returned an inactive account'}
+ if($ExpectedState -eq 'active'){if(!$status.Active -or !$account.CanUseCurrent){throw 'Live plugin login returned an inactive account'}}
+ elseif($status.Active -or $account.CanUseCurrent -or $status.Reason -ne 'pending_approval'){throw 'Pending account was incorrectly authorized'}
  $encrypted=[IO.File]::ReadAllText($cache)
  if($encrypted.Contains($env:SHEETMIND_CLOUD_TEST_PASSWORD) -or $encrypted.Contains('access_token')){throw 'Session cache contains unencrypted account data'}
  $refreshed=$account.RefreshAsync().GetAwaiter().GetResult()
- if(!$refreshed.Active -or !$account.CanUseCurrent){throw 'Live plugin token refresh failed'}
+ if($ExpectedState -eq 'active'){if(!$refreshed.Active -or !$account.CanUseCurrent){throw 'Live plugin token refresh failed'}}
+ elseif($refreshed.Active -or $account.CanUseCurrent -or $refreshed.Reason -ne 'pending_approval'){throw 'Pending account refresh incorrectly authorized access'}
  $account.LogoutAsync().GetAwaiter().GetResult()
  if([IO.File]::Exists($cache) -or $account.Current){throw 'Plugin logout did not clear its isolated session'}
- Write-Output 'PASS live .NET 4.8 plugin login, embedded RSA public key, signed entitlement, DPAPI session, token rotation and logout'
+ Write-Output "PASS $ExpectedState live .NET 4.8 plugin login, embedded RSA public key, signed entitlement, DPAPI session, token rotation and logout"
 }finally{
  if($account){$account.LogoutAsync().GetAwaiter().GetResult()}
  $http.Dispose()
