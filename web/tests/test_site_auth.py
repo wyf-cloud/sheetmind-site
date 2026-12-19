@@ -90,7 +90,7 @@ def test_password_mismatch(state,p):
  p.locator('[data-open-auth="signup"]').first.click(); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-submit').click(); p.locator('#otp-wrap').wait_for(state='visible'); p.locator('#auth-password').fill('Password123!'); p.locator('#auth-password-confirm').fill('Password124!'); p.locator('#auth-otp').fill('123456'); p.locator('#auth-submit').click(); assert '两次输入的密码不一致' in p.locator('#auth-message').inner_text()
 
 def test_duplicate(state,p):
- state['duplicate']=True; p.locator('[data-open-auth="signup"]').first.click(); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-submit').click(); p.locator('#auth-message.error').get_by_text('该邮箱已注册', exact=False).wait_for(); assert not p.locator('#otp-wrap').is_visible()
+ state['duplicate']=True; p.locator('[data-open-auth="signup"]').first.click(); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-submit').click(); p.locator('#auth-message.error').get_by_text('该帐户已被注册，请直接登录。', exact=True).wait_for(); assert not p.locator('#otp-wrap').is_visible()
 def test_forgot(state,p):
  open_login(state,p); p.locator('#auth-email').fill('person@example.test'); p.locator('#forgot-button').click(); p.locator('#auth-message').get_by_text('密码重置链接已发送').wait_for(); assert p.locator('#auth-message').get_attribute('class').find('error')<0
 def test_unverified(state,p):
