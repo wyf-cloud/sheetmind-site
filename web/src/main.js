@@ -3,22 +3,48 @@ import './demo.css'
 import './demo.js'
 import { configured, supabase, functionUrl } from './supabase.js'
 const $ = (selector) => document.querySelector(selector)
-const dialog = $('#auth-dialog'), form = $('#auth-form'), email = $('#auth-email'), password = $('#auth-password')
-let mode = 'login', pendingEmail = '', busy = false, currentUser = null, profiles = [], passwordRecovery = false
+const dialog = $('#auth-dialog'), form = $('#auth-form'), email = $('#auth-email'), password = $('#auth-password'), passwordConfirm = $('#auth-password-confirm'), passwordWrap = $('#password-wrap'), confirmPasswordWrap = $('#confirm-password-wrap')
+let mode = 'login', pendingEmail = '', pendingSignupPassword = '', busy = false, currentUser = null, profiles = [], passwordRecovery = false, linkVerification = false, verifyingWithOtp = false
 $('#year').textContent = new Date().getFullYear()
 function message(text, error = false) { const node = $('#auth-message'); node.textContent = text; node.classList.toggle('error', error) }
-function authMode(next) {
-  mode = next; $('#auth-otp').value = ''; $('#auth-otp').required = next === 'verify'; $('#otp-wrap').hidden = next !== 'verify'; $('#forgot-button').hidden = next === 'signup' || next === 'verify'
+const passwordEye = '<svg class="password-eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg>'
+const passwordEyeOff = '<svg class="password-eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 6.2A10.5 10.5 0 0 1 12 6c6.5 0 10 6 10 6a17.8 17.8 0 0 1-3.1 3.8M6.1 6.8C3.5 8.4 2 12 2 12s3.5 6 10 6c1.3 0 2.5-.2 3.5-.6"/></svg>'
+function setPasswordVisibility(input, toggle) {
+  const visible = input.type === 'text'
+  input.type = visible ? 'password' : 'text'
+  toggle.setAttribute('aria-pressed', String(!visible))
+  toggle.setAttribute('aria-label', visible ? '显示密码' : '隐藏密码')
+  toggle.innerHTML = visible ? passwordEye : passwordEyeOff
+}
+function resetPasswordVisibility() {
+  for (const [input, toggle] of [[password, $('#auth-password-toggle')], [passwordConfirm, $('#auth-password-confirm-toggle')]]) {
+    input.type = 'password'; toggle.setAttribute('aria-pressed', 'false'); toggle.setAttribute('aria-label', '显示密码'); toggle.innerHTML = passwordEye
+  }
+}
+function authMode(next, link = false) {
+  mode = next; linkVerification = next === 'verify' && link
+  const requiresOtp = next === 'verify' && !linkVerification
+  $('#auth-otp').value = ''; $('#auth-otp').required = requiresOtp; $('#otp-wrap').hidden = !requiresOtp; $('#forgot-button').hidden = next === 'signup' || next === 'verify'
+  const passwordVisible = next !== 'signup'
+  passwordWrap.hidden = !passwordVisible; password.disabled = !passwordVisible; password.required = next === 'login' || next === 'reset' || next === 'verify'
+  confirmPasswordWrap.hidden = next !== 'verify'; passwordConfirm.disabled = next !== 'verify'; passwordConfirm.required = next === 'verify'
   document.querySelectorAll('.auth-tab').forEach(button => button.classList.toggle('active', button.dataset.authMode === (next === 'verify' ? 'signup' : next)))
-  $('#auth-title').textContent = ({login:'欢迎回来。', signup:'创建你的账号。', verify:'验证你的邮箱。', reset:'设置新密码。'})[next]
-  $('#auth-subtitle').textContent = ({login:'登录后，在你的表格旁继续工作。', signup:'注册后验证邮箱，即可登录 SheetMind。', verify:`验证邮件已发送至 ${pendingEmail}。`, reset:'请填写新密码并完成保存。'})[next]
+  $('#auth-title').textContent = ({login:'欢迎回来。', signup:'创建你的账号。', verify:'设置你的登录密码。', reset:'设置新密码。'})[next]
+  $('#auth-subtitle').textContent = ({login:'登录后，在你的表格旁继续工作。', signup:'先填写邮箱，我们会发送验证验证码。', verify:linkVerification ? '邮箱已验证，请设置登录密码。' : `验证邮件已发送至 ${pendingEmail}。请设置登录密码。`, reset:'请填写新密码并完成保存。'})[next]
   $('#auth-submit').innerHTML = ({login:'登录 <span>↗</span>', signup:'发送邮箱验证码 <span>↗</span>', verify:'验证并完成注册 <span>↗</span>', reset:'保存新密码 <span>↗</span>'})[next]
-  password.autocomplete = next === 'login' ? 'current-password' : 'new-password'; password.required = next !== 'verify'; email.disabled = next === 'reset'; if (next === 'reset' && currentUser?.email) email.value = currentUser.email; message('')
+  password.autocomplete = next === 'login' ? 'current-password' : 'new-password'; email.disabled = next === 'reset' || linkVerification; if ((next === 'reset' || linkVerification) && currentUser?.email) email.value = currentUser.email; if (next !== 'verify') passwordConfirm.value = ''; resetPasswordVisibility(); message('')
+}
+function openPasswordSetup() {
+  pendingEmail = currentUser?.email || localStorage.getItem('sheetmind.pending-signup-email') || pendingEmail
+  authMode('verify', true)
+  if (!dialog.open) dialog.showModal()
 }
 function openAuth(next='login') { if (!configured) { dialog.showModal(); authMode(next); message('官网尚未配置 Supabase。请部署前在 GitHub Actions Secrets 设置 VITE_SUPABASE_URL 与 VITE_SUPABASE_ANON_KEY。', true); return } authMode(next); dialog.showModal() }
 document.querySelectorAll('[data-open-auth]').forEach(button => button.addEventListener('click', () => openAuth(button.dataset.openAuth)))
 document.querySelectorAll('.dialog-close').forEach(button => button.addEventListener('click', () => button.closest('dialog').close()))
 document.querySelectorAll('.auth-tab').forEach(button => button.addEventListener('click', () => authMode(button.dataset.authMode)))
+$('#auth-password-toggle').addEventListener('click', () => setPasswordVisibility(password, $('#auth-password-toggle')))
+$('#auth-password-confirm-toggle').addEventListener('click', () => setPasswordVisibility(passwordConfirm, $('#auth-password-confirm-toggle')))
 $('.menu-toggle').addEventListener('click', () => $('.main-nav').classList.toggle('open'))
 $('.main-nav').addEventListener('click', event => { if (event.target.closest('a')) $('.main-nav').classList.remove('open') })
 $('#forgot-button').addEventListener('click', async () => {
@@ -35,13 +61,24 @@ form.addEventListener('submit', async event => {
     const address = email.value.trim(), secret = password.value
     if (mode === 'signup') {
       pendingEmail = address
-      const { error } = await supabase.auth.signUp({ email: address, password: secret, options: {} })
+      localStorage.setItem('sheetmind.pending-signup-email', address)
+      pendingSignupPassword = `${crypto.randomUUID()}-SheetMind!`
+      const { error } = await supabase.auth.signUp({ email: address, password: pendingSignupPassword, options: { data: { sheetmind_password_pending: true } } })
       if (error) throw error
       password.value = ''; authMode('verify'); message('验证邮件已发送，请填写邮件中的验证码或点击邮件中的验证链接。')
     } else if (mode === 'verify') {
-      const { data, error } = await supabase.auth.verifyOtp({ email: pendingEmail || address, token: $('#auth-otp').value.trim(), type: 'signup' })
-      if (error) throw error
-      currentUser = data.user; password.value = ''; await refreshAccount(); dialog.close(); $('#account-dialog').showModal()
+      if (secret !== passwordConfirm.value) throw new Error('两次输入的密码不一致，请重新输入。')
+      let verifiedUser = currentUser
+      if (!linkVerification) {
+        verifyingWithOtp = true
+        const { data, error } = await supabase.auth.verifyOtp({ email: pendingEmail || address, token: $('#auth-otp').value.trim(), type: 'signup' })
+        verifyingWithOtp = false
+        if (error) throw error
+        verifiedUser = data.user
+      }
+      const updated = await supabase.auth.updateUser({ password: secret, data: { sheetmind_password_pending: false } })
+      if (updated.error) throw updated.error
+      currentUser = updated.data?.user || verifiedUser; password.value = ''; passwordConfirm.value = ''; pendingSignupPassword = ''; localStorage.removeItem('sheetmind.pending-signup-email'); await refreshAccount(); dialog.close(); $('#account-dialog').showModal()
     } else if (mode === 'reset') {
       const { error } = await supabase.auth.updateUser({ password: secret })
       if (error) throw error
@@ -83,6 +120,7 @@ function openPasswordRecovery() {
 supabase?.auth.onAuthStateChange((event, session) => {
   if (session?.user) currentUser = session.user
   if (event === 'PASSWORD_RECOVERY') openPasswordRecovery()
+  else if (event === 'SIGNED_IN' && !verifyingWithOtp && session?.user?.user_metadata?.sheetmind_password_pending) openPasswordSetup()
 })
 $('#open-admin').addEventListener('click', async () => { $('#account-dialog').close(); $('#admin-dialog').showModal(); await loadUsers() })
 $('#admin-refresh').addEventListener('click', loadUsers)
@@ -109,6 +147,7 @@ function escapeHtml(value) { return String(value).replace(/[&<>"']/g, char => ({
   if (!session?.user) return
   currentUser = session.user
   if (passwordRecovery || new URLSearchParams(location.hash.slice(1)).get('type') === 'recovery') { openPasswordRecovery(); return }
+  if (session.user.user_metadata?.sheetmind_password_pending) { openPasswordSetup(); return }
   try {
     await refreshAccount()
     if (!passwordRecovery) $('#account-dialog').showModal()
