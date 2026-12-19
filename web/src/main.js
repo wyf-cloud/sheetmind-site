@@ -1,8 +1,12 @@
 import './style.css'
 import './demo.css'
+import './redesign.css'
+import './design-motion.js'
 import './demo.js'
+import { closeDialogWithMotion } from './liquid-motion.js'
 import { configured, supabase, functionUrl } from './supabase.js'
 const $ = (selector) => document.querySelector(selector)
+
 const dialog = $('#auth-dialog'), form = $('#auth-form'), email = $('#auth-email'), password = $('#auth-password'), passwordConfirm = $('#auth-password-confirm'), passwordWrap = $('#password-wrap'), confirmPasswordWrap = $('#confirm-password-wrap')
 let mode = 'login', pendingEmail = '', pendingSignupPassword = '', busy = false, currentUser = null, profiles = [], passwordRecovery = false, linkVerification = false, verifyingWithOtp = false
 $('#year').textContent = new Date().getFullYear()
@@ -30,7 +34,7 @@ function authMode(next, link = false) {
   confirmPasswordWrap.hidden = next !== 'verify'; passwordConfirm.disabled = next !== 'verify'; passwordConfirm.required = next === 'verify'
   document.querySelectorAll('.auth-tab').forEach(button => button.classList.toggle('active', button.dataset.authMode === (next === 'verify' ? 'signup' : next)))
   $('#auth-title').textContent = ({login:'欢迎回来。', signup:'创建你的账号。', verify:'设置你的登录密码。', reset:'设置新密码。'})[next]
-  $('#auth-subtitle').textContent = ({login:'登录后，在你的表格旁继续工作。', signup:'先填写邮箱，我们会发送验证验证码。', verify:linkVerification ? '邮箱已验证，请设置登录密码。' : `验证邮件已发送至 ${pendingEmail}。请设置登录密码。`, reset:'请填写新密码并完成保存。'})[next]
+  $('#auth-subtitle').textContent = ({login:'登录后，在你的表格旁继续工作。', signup:'先填写邮箱，我们会发送邮箱验证码。', verify:linkVerification ? '邮箱已验证，请设置登录密码。' : `验证邮件已发送至 ${pendingEmail}。请设置登录密码。`, reset:'请填写新密码并完成保存。'})[next]
   $('#auth-submit').innerHTML = ({login:'登录 <span>↗</span>', signup:'发送邮箱验证码 <span>↗</span>', verify:'验证并完成注册 <span>↗</span>', reset:'保存新密码 <span>↗</span>'})[next]
   password.autocomplete = next === 'login' ? 'current-password' : 'new-password'; email.disabled = next === 'reset' || linkVerification; if ((next === 'reset' || linkVerification) && currentUser?.email) email.value = currentUser.email; if (next !== 'verify') passwordConfirm.value = ''; resetPasswordVisibility(); message('')
 }
@@ -41,12 +45,41 @@ function openPasswordSetup() {
 }
 function openAuth(next='login') { if (!configured) { dialog.showModal(); authMode(next); message('官网尚未配置 Supabase。请部署前在 GitHub Actions Secrets 设置 VITE_SUPABASE_URL 与 VITE_SUPABASE_ANON_KEY。', true); return } authMode(next); dialog.showModal() }
 document.querySelectorAll('[data-open-auth]').forEach(button => button.addEventListener('click', () => openAuth(button.dataset.openAuth)))
-document.querySelectorAll('.dialog-close').forEach(button => button.addEventListener('click', () => button.closest('dialog').close()))
+document.querySelectorAll('.dialog-close').forEach(button => button.addEventListener('click', () => closeDialogWithMotion(button.closest('dialog'))))
 document.querySelectorAll('.auth-tab').forEach(button => button.addEventListener('click', () => authMode(button.dataset.authMode)))
 $('#auth-password-toggle').addEventListener('click', () => setPasswordVisibility(password, $('#auth-password-toggle')))
 $('#auth-password-confirm-toggle').addEventListener('click', () => setPasswordVisibility(passwordConfirm, $('#auth-password-confirm-toggle')))
-$('.menu-toggle').addEventListener('click', () => $('.main-nav').classList.toggle('open'))
-$('.main-nav').addEventListener('click', event => { if (event.target.closest('a')) $('.main-nav').classList.remove('open') })
+const menuButton = $('.menu-toggle'), nav = $('.main-nav')
+function setMenu(open) {
+  const restoreFocus = !open && nav.contains(document.activeElement)
+  const exit = !open && nav.classList.contains('open') && matchMedia('(max-width: 800px) and (prefers-reduced-motion: no-preference)').matches
+  nav.classList.toggle('open', open)
+  nav.classList.toggle('leaving', exit)
+  nav.inert = exit
+  if (exit) {
+    const motion = nav.getAnimations().find(a => a.animationName === 'menu-hide')
+    const finish = () => {
+      if (nav.classList.contains('open')) return
+      nav.classList.remove('leaving')
+      nav.inert = false
+    }
+    if (motion) motion.finished.then(finish, finish)
+    else finish()
+  }
+  if (open) nav.querySelector('a')?.focus({ preventScroll: true })
+  else if (restoreFocus) menuButton.focus({ preventScroll: true })
+  menuButton.setAttribute('aria-expanded', String(open))
+  menuButton.setAttribute('aria-label', open ? '关闭菜单' : '打开菜单')
+}
+setMenu(false)
+menuButton.addEventListener('click', () => setMenu(!nav.classList.contains('open')))
+document.addEventListener('click', event => {
+  if (nav.classList.contains('open') && !menuButton.contains(event.target)) setMenu(false)
+})
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && nav.classList.contains('open')) { setMenu(false); menuButton.focus() }
+})
+matchMedia('(max-width: 800px)').addEventListener('change', () => setMenu(false))
 $('#forgot-button').addEventListener('click', async () => {
   if (!configured) return message('尚未配置 Supabase。', true)
   if (!email.value.trim()) return message('请先填写邮箱地址。', true)
@@ -93,7 +126,7 @@ form.addEventListener('submit', async event => {
   } catch (error) { message(error.message || '操作未完成，请检查邮箱、密码或验证码。', true) }
   finally { busy = false; $('#auth-submit').disabled = false }
 })
-$('#account-logout').addEventListener('click', async () => { await supabase?.auth.signOut(); currentUser = null; $('#account-dialog').close() })
+$('#account-logout').addEventListener('click', async () => { await supabase?.auth.signOut(); currentUser = null; closeDialogWithMotion($('#account-dialog')) })
 async function callFunction(name, body) {
   const { data: { session } } = await supabase.auth.getSession()
   if (!session?.access_token) throw new Error('登录状态已过期，请重新登录。')

@@ -70,7 +70,8 @@ def run_case(browser, name, setup, actions):
 
 def open_login(state,p): p.locator('[data-open-auth="login"]').first.click()
 def test_auth_dialog_close(state,p):
- open_login(state,p); dialog=p.locator('#auth-dialog'); assert dialog.evaluate('(e)=>e.open'); p.locator('#auth-dialog .dialog-close').click(); assert not dialog.evaluate('(e)=>e.open')
+ open_login(state,p); dialog=p.locator('#auth-dialog'); assert dialog.evaluate('(e)=>e.open'); p.locator('#auth-dialog .dialog-close').click(); dialog.wait_for(state='hidden',timeout=2000); assert not dialog.evaluate('(e)=>e.open')
+ open_login(state,p); dialog.wait_for(state='visible'); p.keyboard.press('Escape'); dialog.wait_for(state='hidden',timeout=2000); assert not dialog.evaluate('(e)=>e.open')
 
 def test_signup(state,p):
  p.locator('[data-open-auth="signup"]').first.click(); p.locator('#auth-email').fill('person@example.test'); assert not p.locator('#password-wrap').is_visible(); p.locator('#auth-submit').click(); p.locator('#otp-wrap').wait_for(state='visible'); assert '验证邮件已发送' in p.locator('#auth-message').inner_text(); assert p.locator('#password-wrap').is_visible() and p.locator('#confirm-password-wrap').is_visible(); p.locator('#auth-password').fill('Password123!'); p.locator('#auth-password-confirm').fill('Password123!'); p.locator('#auth-password-toggle').click(); assert p.locator('#auth-password').get_attribute('type')=='text'; p.locator('#auth-password-toggle').click(); p.locator('#auth-otp').fill('123456'); p.locator('#auth-submit').click(); p.locator('#account-dialog').wait_for(state='visible'); assert p.locator('#account-email').inner_text()=='person@example.test'
