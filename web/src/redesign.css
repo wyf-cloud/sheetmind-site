@@ -851,3 +851,6 @@ dialog.is-closing::backdrop { animation: veil .24s ease reverse both }
   html:has(.main-nav.open) { overflow: hidden }
   .main-nav.open { max-height: calc(100dvh - 95px); overflow-y: auto; overscroll-behavior: contain }
 }
+
+.admin-row-actions button:disabled { opacity: .58; cursor: wait; pointer-events: none }
+.admin-row-actions button[data-action="revoke"] { min-width: 68px }

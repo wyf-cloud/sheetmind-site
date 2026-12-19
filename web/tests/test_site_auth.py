@@ -105,11 +105,22 @@ def test_admin(state,p):
  assert 'unverified@example.test' not in p.locator('#admin-rows').inner_text()
  assert p.locator('#open-admin').inner_text()=='管理员设置 ↗'
  p.locator('#admin-search').fill('sample@'); assert p.locator('#admin-rows tr').count()==1
- state['users'][1]['expires_at']=None; p.locator('#admin-refresh').click(); p.wait_for_timeout(150); revoke=p.locator('button[data-action="revoke"][data-id="22222222-2222-4222-8222-222222222222"]'); assert revoke.is_disabled()
+ state['users'][1]['expires_at']=None
+ p.locator('#admin-refresh').click()
+ revoke=p.locator('button[data-action="revoke"][data-id="22222222-2222-4222-8222-222222222222"]')
+ revoke.get_by_text('已撤销',exact=True).wait_for()
+ before=len(state['admin_requests'])
+ revoke.click()
+ p.locator('#admin-message').get_by_text('无需重复撤销').wait_for()
+ assert len(state['admin_requests'])==before
  expiry=p.locator('[data-expiry="22222222-2222-4222-8222-222222222222"]'); expiry.fill('2027-02-03T04:05'); expected=p.evaluate("new Date('2027-02-03T04:05').toISOString()"); p.locator('button[data-action="save"][data-id="22222222-2222-4222-8222-222222222222"]').click(); p.wait_for_timeout(200); assert state['users'][1]['expires_at']==expected, (state['users'][1]['expires_at'],expected)
  p.locator('button[data-action="toggle"][data-id="22222222-2222-4222-8222-222222222222"]').click(); p.wait_for_timeout(200); assert state['users'][1]['active'] is True
  p.locator('[data-expiry="22222222-2222-4222-8222-222222222222"]').fill(''); before=len(state['admin_requests']); p.locator('button[data-action="save"][data-id="22222222-2222-4222-8222-222222222222"]').click(); p.wait_for_timeout(200); assert len(state['admin_requests'])==before; assert state['users'][1]['expires_at']==expected
- p.locator('button[data-action="revoke"][data-id="22222222-2222-4222-8222-222222222222"]').click(); p.wait_for_timeout(200); assert state['users'][1]['expires_at'] is None; assert '待管理员授权' in p.locator('#admin-rows').inner_text()
+ assert revoke.inner_text()=='撤销授权'
+ revoke.click()
+ p.locator('#admin-message').get_by_text('已撤销授权').wait_for()
+ assert state['users'][1]['expires_at'] is None and '待管理员授权' in p.locator('#admin-rows').inner_text()
+ assert revoke.inner_text()=='已撤销' and revoke.is_enabled()
  p.locator('button[data-action="toggle"][data-id="22222222-2222-4222-8222-222222222222"]').click(); p.wait_for_timeout(200); assert state['users'][1]['active'] is False
  assert '已暂停' in p.locator('#admin-rows').inner_text()
  state['cancel_delete']=True; before=len(state['admin_requests']); p.locator('button[data-action="delete"][data-id="22222222-2222-4222-8222-222222222222"]').click(); assert len(state['admin_requests'])==before
