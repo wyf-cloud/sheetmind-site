@@ -46,7 +46,7 @@ def run_case(browser, name, setup, actions):
    if method=='PUT': state['password_updated']=data.get('password')=='updated-password-123'; return fulfill(route,200,make_user())
    return fulfill(route,200,make_user())
   if '/functions/v1/account-status' in url:
-   return fulfill(route,200,{'active':not state.get('expired',False),'expires_at':'2020-01-01T00:00:00Z' if state.get('expired') else None,'is_admin':state['is_admin'],'reason':'expired' if state.get('expired') else 'active'})
+   return fulfill(route,200,{'active':state['is_admin'] or not state.get('pending',False) and not state.get('expired',False),'expires_at':'2020-01-01T00:00:00Z' if state.get('expired') else None if state.get('pending') or state['is_admin'] else '2027-01-01T00:00:00Z','is_admin':state['is_admin'],'reason':'pending_approval' if state.get('pending') else 'expired' if state.get('expired') else 'active'})
   if '/functions/v1/admin-users' in url:
    state['admin_requests'].append({'body':data,'authorization':req.headers.get('authorization')})
    if data.get('action')=='list': return fulfill(route,200,{'users':state['users']})
@@ -88,12 +88,16 @@ def test_unverified(state,p):
  state['confirmed']=False; open_login(state,p); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-password').fill('Password123!'); p.locator('#auth-submit').click(); p.locator('#otp-wrap').wait_for(state='visible'); assert '请先验证邮箱' in p.locator('#auth-message').inner_text()
 def test_normal(state,p):
  open_login(state,p); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-password').fill('Password123!'); p.locator('#auth-submit').click(); p.locator('#account-dialog').wait_for(state='visible'); assert p.locator('#open-admin').evaluate('(e)=>e.hidden')
+ p.locator('#account-dialog .dialog-close').click(); p.locator('#account-dialog').wait_for(state='hidden'); assert p.locator('#header-account').is_visible(); assert p.locator('#header-login').evaluate('(e)=>e.hidden'); assert p.locator('#header-signup').evaluate('(e)=>e.hidden')
+ p.reload(wait_until='domcontentloaded'); assert p.locator('#header-account').is_visible(); assert not p.locator('#account-dialog').evaluate('(e)=>e.open')
+ p.locator('#header-account').click(); assert p.locator('#account-email').inner_text()=='person@example.test'; p.locator('#account-logout').click(); p.locator('#account-dialog').wait_for(state='hidden'); assert p.locator('#header-login').is_visible(); assert p.locator('#header-signup').is_visible(); assert p.locator('#header-account').evaluate('(e)=>e.hidden')
 def test_admin(state,p):
- state['is_admin']=True; open_login(state,p); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-password').fill('Password123!'); p.locator('#auth-submit').click(); p.locator('#account-dialog').wait_for(state='visible'); p.locator('#open-admin').click(); p.locator('#admin-rows tr').nth(1).wait_for(); assert p.locator('#admin-rows tr').count()==2
+ state['is_admin']=True; open_login(state,p); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-password').fill('Password123!'); p.locator('#auth-submit').click(); p.locator('#account-dialog').wait_for(state='visible'); assert p.locator('#open-admin').inner_text()=='管理员设置 ↗'; p.locator('#open-admin').click(); p.locator('#admin-rows tr').nth(1).wait_for(); assert p.locator('#admin-rows tr').count()==2
  p.locator('#admin-search').fill('sample@'); assert p.locator('#admin-rows tr').count()==1
  expiry=p.locator('[data-expiry="user-2"]'); expiry.fill('2027-02-03T04:05'); expected=p.evaluate("new Date('2027-02-03T04:05').toISOString()"); p.locator('button[data-action="save"][data-id="user-2"]').click(); p.wait_for_timeout(200); assert state['users'][1]['expires_at']==expected, (state['users'][1]['expires_at'],expected)
  p.locator('button[data-action="toggle"][data-id="user-2"]').click(); p.wait_for_timeout(200); assert state['users'][1]['active'] is True
- p.locator('[data-expiry="user-2"]').fill(''); p.locator('button[data-action="save"][data-id="user-2"]').click(); p.wait_for_timeout(200); assert state['users'][1]['expires_at'] is None
+ p.locator('[data-expiry="user-2"]').fill(''); before=len(state['admin_requests']); p.locator('button[data-action="save"][data-id="user-2"]').click(); p.wait_for_timeout(200); assert len(state['admin_requests'])==before; assert state['users'][1]['expires_at']==expected
+ p.locator('button[data-action="revoke"][data-id="user-2"]').click(); p.wait_for_timeout(200); assert state['users'][1]['expires_at'] is None; assert '待管理员授权' in p.locator('#admin-rows').inner_text()
  p.locator('button[data-action="toggle"][data-id="user-2"]').click(); p.wait_for_timeout(200); assert state['users'][1]['active'] is False
  assert '已暂停' in p.locator('#admin-rows').inner_text()
  assert len(state['admin_requests'])>=5 and all(x['authorization']=='Bearer '+ACCESS_TOKEN for x in state['admin_requests']), state['admin_requests']
@@ -102,7 +106,13 @@ def test_expired(state,p):
 def test_password_recovery(state,p):
  p.evaluate('(value)=>localStorage.setItem("sb-fixture-auth-token",JSON.stringify(value))', session(make_user())); p.goto(BASE+'?recovery=1#type=recovery',wait_until='domcontentloaded'); p.locator('#auth-dialog').wait_for(state='visible',timeout=10000); p.locator('#auth-title').get_by_text('设置新密码').wait_for(timeout=10000); assert p.locator('#auth-password').is_visible(); assert p.locator('#auth-email').is_disabled(); p.locator('#auth-password').fill('updated-password-123'); p.locator('#auth-submit').click(); p.locator('#auth-message').get_by_text('密码已更新').wait_for(timeout=10000); assert state['password_updated']; assert not p.locator('#auth-email').is_disabled(); assert p.locator('#auth-password').get_attribute('autocomplete')=='current-password'
 
-cases=[('auth_dialog_close',lambda s,p:None,test_auth_dialog_close),('signup_success',lambda s,p:None,test_signup),('password_mismatch',lambda s,p:None,test_password_mismatch),('otp_failure',lambda s,p:None,test_otp_failure),('duplicate',lambda s,p:None,test_duplicate),('forgot_password',lambda s,p:None,test_forgot),('unverified_login',lambda s,p:None,test_unverified),('normal_user',lambda s,p:None,test_normal),('admin_controls',lambda s,p:None,test_admin),('password_update',lambda s,p:None,test_password_recovery),('expired_account',lambda s,p:None,test_expired)]
+def test_pending(state,p):
+ state['pending']=True; open_login(state,p); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-password').fill('Password123!'); p.locator('#auth-submit').click(); p.locator('#account-dialog').wait_for(state='visible')
+ assert p.locator('#account-state').inner_text()=='待管理员授权'
+ assert '尚未设置' in p.locator('#account-expiry').inner_text()
+ assert not p.locator('#open-admin').is_visible()
+
+cases=[('pending_approval',lambda s,p:None,test_pending),('auth_dialog_close',lambda s,p:None,test_auth_dialog_close),('signup_success',lambda s,p:None,test_signup),('password_mismatch',lambda s,p:None,test_password_mismatch),('otp_failure',lambda s,p:None,test_otp_failure),('duplicate',lambda s,p:None,test_duplicate),('forgot_password',lambda s,p:None,test_forgot),('unverified_login',lambda s,p:None,test_unverified),('normal_user',lambda s,p:None,test_normal),('admin_controls',lambda s,p:None,test_admin),('password_update',lambda s,p:None,test_password_recovery),('expired_account',lambda s,p:None,test_expired)]
 with sync_playwright() as pw:
  browser_path=os.environ.get('SHEETMIND_CHROME_PATH') or shutil.which('google-chrome') or shutil.which('chromium') or (r'C:\Program Files\Google\Chrome\Application\chrome.exe' if os.name=='nt' else None)
  browser=pw.chromium.launch(headless=True,**({'executable_path':browser_path} if browser_path else {}))

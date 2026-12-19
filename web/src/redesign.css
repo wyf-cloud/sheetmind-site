@@ -299,6 +299,17 @@ body { background: var(--bg); color: var(--ink) }
 .admin-table-wrap td { border-color: #e1e7de; color: #3f4e44 }
 .admin-note { color: #627067 }
 .account-status-card { border-color: #e0e6dd; background: #f7f8f4 }
+.header-account { max-width: min(28vw, 230px); gap: 9px; align-items: center }
+.header-account #header-account-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.account-online-dot { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; background: #a8e56a; box-shadow: 0 0 12px #a8e56a99 }
+.header-account:focus-visible { outline: 2px solid #d7ff4f; outline-offset: 3px }
+.account-admin-link { display: block; width: 100%; min-height: 42px; margin-top: 12px; padding: 12px; border: 1px solid #dce5d6; border-radius: 12px; text-align: center; cursor: pointer }
+.account-admin-link:hover { background: #f2f6ec }
+.account-panel #account-logout { color: #344139; background: #e9eee8; box-shadow: none }
+.account-panel #account-logout:hover { background: #dfe8dc }
+@media (max-width: 560px) {
+  .header-account { max-width: min(42vw, 150px); min-height: 38px; padding-inline: 10px; font-size: 11px }
+}
 .dialog-close { color: #536158 }
 @media (max-width: 1080px) {
   .section-wrap { width: min(100% - 64px, 940px) }
