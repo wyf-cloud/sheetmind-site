@@ -8,3 +8,6 @@ verify_jwt = false
 [auth.email.template.recovery]
 subject = "SheetMind · 找回密码验证码"
 content_path = "./supabase/templates/recovery.html"
+
+[functions.software-updates]
+verify_jwt = false

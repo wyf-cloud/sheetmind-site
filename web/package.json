@@ -9,7 +9,8 @@
     "preview": "vite preview --host 0.0.0.0",
     "test:database": "node tests/database.mjs",
     "test:edge": "deno test --node-modules-dir=manual tests/edge-functions.test.ts",
-    "test": "npm run test:database && npm run test:edge"
+    "test": "npm run test:database && npm run test:edge && npm run test:updates",
+    "test:updates": "deno test --node-modules-dir=manual tests/software-updates.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.120.1"

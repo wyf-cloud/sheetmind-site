@@ -17,6 +17,12 @@ await db.exec(sql);
 let backfill=await db.query(`SELECT email FROM public.account_profiles WHERE user_id='33333333-3333-3333-3333-333333333333'`);
 check('migration backfills users registered before deployment',backfill.rows[0]?.email==='other@example.test');
 await db.exec(sql); check('migration can be applied repeatedly',true);
+for (const table of ['software_releases','software_update_permissions','software_update_events']) {
+ const r=await db.query(`SELECT has_table_privilege('authenticated','public.${table}','SELECT,INSERT,UPDATE,DELETE') AS allowed`);
+ check(`ordinary clients have no direct access to ${table}`,r.rows[0].allowed===false);
+ const role=await db.query(`SELECT has_table_privilege('service_role','public.${table}','SELECT,INSERT,UPDATE,DELETE') AS allowed`);
+ check(`service role can administer ${table}`,role.rows[0].allowed===true);
+}
 await db.exec(`INSERT INTO auth.users(id,email,raw_user_meta_data) VALUES ('44444444-4444-4444-4444-444444444444','pending@example.test','{"sheetmind_password_pending":true}');`);
 let pending = await db.query(`SELECT registration_completed,email_confirmed_at FROM public.account_profiles WHERE user_id='44444444-4444-4444-4444-444444444444'`);
 check('email-only signup stays hidden',pending.rows[0].registration_completed===false&&pending.rows[0].email_confirmed_at===null);

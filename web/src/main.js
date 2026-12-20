@@ -1,3 +1,4 @@
+import { bindReleases } from './releases.js'
 import './style.css'
 import './demo.css'
 import './redesign.css'
@@ -11,6 +12,55 @@ import './demo.js'
 import { closeDialogWithMotion } from './liquid-motion.js'
 import { configured, supabase, functionUrl, recoveryLink, createRecoveryAuth } from './supabase.js'
 const $ = (selector) => document.querySelector(selector)
+
+const SERVICE_MESSAGES = {
+  invalid_login_credentials: '邮箱或密码不正确，请检查后重试。',
+  'invalid login credentials': '邮箱或密码不正确，请检查后重试。',
+  invalid_credentials: '邮箱或密码不正确，请检查后重试。',
+  user_already_exists: '该邮箱已注册，请直接登录或使用其他邮箱。',
+  'user already registered': '该邮箱已注册，请直接登录或使用其他邮箱。',
+  otp_expired: '验证码已过期或不正确，请重新获取后再试。',
+  'token has expired or is invalid': '验证码已过期或不正确，请重新获取后再试。',
+  email_not_confirmed: '请先完成邮箱验证，再登录。',
+  'email rate limit exceeded': '邮件发送过于频繁，请稍后再试。',
+  over_request_rate_limit: '操作过于频繁，请稍后再试。',
+  over_email_send_rate_limit: '邮件发送过于频繁，请稍后再试。',
+  email_rate_limit_exceeded: '邮件发送过于频繁，请稍后再试。',
+  too_many_requests: '操作过于频繁，请稍后再试。',
+  invalid_email: '邮箱地址格式不正确，请检查后重试。',
+  weak_password: '密码强度不足，请使用至少 8 位字符。',
+  same_password: '新密码不能与旧密码相同，请更换后再试。',
+  method_not_allowed: '请求方式不支持，请稍后重试。',
+  not_authenticated: '登录状态已过期，请重新登录。',
+  entitlement_signing_not_configured: '账号服务暂未完成配置，请联系管理员。',
+  account_lookup_failed: '账号信息读取失败，请稍后重试。',
+  account_not_found: '账号不存在，请刷新后重试。',
+  admin_required: '当前账号没有管理员权限。',
+  invalid_request: '请求参数有误，请刷新后重试。',
+  account_protected: '管理员账号受保护，不能执行此操作。',
+  self_protection: '当前管理员账号不能修改。',
+  password_reset_failed: '重置密码失败，请稍后重试。',
+  invalid_password: '新密码至少需要 8 个字符，且不超过 72 字节。',
+  account_changed: '账号信息已变更，请刷新列表后再试。',
+  account_delete_failed: '账号删除失败，请稍后重试。',
+  invalid_expiry: '使用期限无效，请选择未来的时间。',
+  account_update_failed: '保存账号信息失败，请稍后重试。',
+  internal_error: '服务暂时不可用，请稍后重试。',
+  invalid_account_expiry: '账号使用期限数据无效，请联系管理员。'
+}
+
+function localizeMessage(error, fallback = '操作未完成，请稍后重试。') {
+  const raw = String(error?.message ?? error ?? '').trim()
+  const code = String(error?.code ?? '').trim().toLowerCase()
+  const candidates = [code, raw.toLowerCase()]
+  for (const candidate of candidates) {
+    if (SERVICE_MESSAGES[candidate]) return SERVICE_MESSAGES[candidate]
+  }
+  const matched = Object.entries(SERVICE_MESSAGES).find(([key]) => raw.toLowerCase().includes(key))
+  if (matched) return matched[1]
+  if (/[\u3400-\u9fff]/.test(raw) && !/[A-Za-z]{2,}/.test(raw)) return raw
+  return fallback
+}
 
 const dialog = $('#auth-dialog'), form = $('#auth-form'), email = $('#auth-email'), password = $('#auth-password'), passwordConfirm = $('#auth-password-confirm'), passwordWrap = $('#password-wrap'), confirmPasswordWrap = $('#confirm-password-wrap')
 let mode = 'login', pendingEmail = '', busy = false, currentUser = null, profiles = [], linkVerification = false, verifyingWithOtp = false
@@ -27,51 +77,6 @@ function isAlreadyRegisteredError(error) {
   const code = String(error?.code || '').toLowerCase()
   const detail = String(error?.message || error?.msg || '').toLowerCase()
   return ['user_already_exists', 'user_already_registered'].includes(code) || /user already registered|already exists/.test(detail)
-}
-const USER_ERROR_MESSAGES = Object.freeze({
-  invalid_request: '请求参数无效，请刷新账号列表后重试。',
-  invalid_expiry: '截止时间无效，请选择未来的时间后重试。',
-  account_protected: '管理员账号受保护，不能删除。',
-  self_protection: '当前管理员账号受保护，无法执行此操作。',
-  account_not_found: '账号不存在或已删除，请刷新账号列表。',
-  account_lookup_failed: '账号信息读取失败，请稍后重试。',
-  account_update_failed: '账号状态保存失败，请稍后重试。',
-  password_reset_failed: '重置密码失败，请稍后重试。',
-  invalid_password: '新密码至少需要 8 个字符，且不超过 72 字节。',
-  account_changed: '账号信息已变更，请刷新列表后再试。',
-  account_delete_failed: '账号删除失败，请稍后重试。',
-  not_authenticated: '登录状态已过期，请重新登录。',
-  email_not_confirmed: '请先完成邮箱验证。',
-  admin_required: '当前账号没有管理员权限。',
-  internal_error: '服务暂时不可用，请稍后重试。',
-  method_not_allowed: '请求方式不受支持，请刷新页面后重试。',
-  entitlement_signing_not_configured: '账号服务尚未完成配置，请联系管理员。',
-  invalid_account_expiry: '账号使用期限数据异常，请联系管理员。',
-  service_configuration_missing: '账号服务配置不完整，请联系管理员。',
-  user_already_exists: '该邮箱已注册，请直接登录。',
-  user_already_registered: '该邮箱已注册，请直接登录。',
-  email_exists: '该邮箱已注册，请直接登录。',
-  invalid_credentials: '邮箱或密码不正确，请检查后重试。',
-  otp_expired: '验证码已过期或无效，请重新获取后再试。',
-  over_email_send_rate_limit: '邮件发送过于频繁，请稍后再试。',
-  over_request_rate_limit: '操作过于频繁，请稍后再试。',
-  weak_password: '密码强度不足，请设置更安全的密码。',
-  invalid_email: '邮箱格式无效，请检查后重试。',
-  same_password: '新密码需要与当前密码不同。',
-  session_not_found: '登录状态已失效，请重新登录。'
-})
-function userFacingError(error, fallback) {
-  const code = String(error?.code || '').trim().toLowerCase()
-  const detail = String(error?.message || error?.msg || error || '').trim()
-  const normalized = detail.toLowerCase()
-  if (USER_ERROR_MESSAGES[code]) return USER_ERROR_MESSAGES[code]
-  if (USER_ERROR_MESSAGES[normalized]) return USER_ERROR_MESSAGES[normalized]
-  if (/already registered|already exists/.test(normalized)) return USER_ERROR_MESSAGES.user_already_exists
-  if (/invalid login credentials|invalid credentials/.test(normalized)) return USER_ERROR_MESSAGES.invalid_credentials
-  if (/token.*expired|expired.*token|otp.*invalid/.test(normalized)) return USER_ERROR_MESSAGES.otp_expired
-  if (/rate limit|too many requests/.test(normalized)) return USER_ERROR_MESSAGES.over_request_rate_limit
-  if (/failed to fetch|networkerror|network request failed|fetch failed|load failed/.test(normalized)) return '网络连接失败，请检查网络后重试。'
-  return /[\u3400-\u9fff]/.test(detail) ? detail : fallback
 }
 const passwordEye = '<svg class="password-eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg>'
 const passwordEyeOff = '<svg class="password-eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 6.2A10.5 10.5 0 0 1 12 6c6.5 0 10 6 10 6a17.8 17.8 0 0 1-3.1 3.8M6.1 6.8C3.5 8.4 2 12 2 12s3.5 6 10 6c1.3 0 2.5-.2 3.5-.6"/></svg>'
@@ -295,7 +300,7 @@ async function submitAuth(resending) {
     if (mode === 'reset' && (error?.status === 401 || ['session_not_found', 'refresh_token_not_found'].includes(error?.code))) {
       authMode('forgot')
       message('验证已失效，请重新获取验证码。', true)
-    } else message(userFacingError(error, '操作未完成，请检查邮箱、密码或验证码后重试。'), true)
+    } else message(localizeMessage(error, '操作未完成，请检查邮箱、密码或验证码后重试。'), true)
   }
   finally {
     busy = false
@@ -307,7 +312,7 @@ async function submitAuth(resending) {
 }
 $('#account-logout').addEventListener('click', async () => {
   const { error } = await supabase?.auth.signOut() || { error: null }
-  if (error) { renderAccountError(`退出失败，${userFacingError(error, '请稍后重试。')}`); return }
+  if (error) { renderAccountError(`退出失败，${localizeMessage(error, '请稍后重试。')}`); return }
   currentUser = null; renderHeaderAccount(); closeDialogWithMotion($('#account-dialog'))
 })
 async function callFunction(name, body) {
@@ -340,7 +345,7 @@ $('#admin-search').addEventListener('input', event => {
   renderUsers()
 })
 
-const openAdminPassword = bindAdminPasswordDialog(callFunction, userFacingError, setAdminMessage)
+const openAdminPassword = bindAdminPasswordDialog(callFunction, localizeMessage, setAdminMessage)
 const deleteDialog = $('#delete-account-dialog')
 deleteDialog.addEventListener('submit', event => {
   event.preventDefault()
@@ -411,7 +416,7 @@ async function adminAction(payload) {
     setAdminMessage(payload.action === 'delete' ? '账号已删除。' : payload.action === 'set_expiry' ? payload.expires_at ? '使用期限已保存，启用中的账号已获得使用权限。' : '已撤销授权，该用户需重新设置使用期限。' : '账号状态已保存。恢复账号后仍须具备有效的使用期限。')
   } catch (error) {
     const fallback = changed ? '账号操作已完成，但账号列表刷新失败，请点击“刷新列表”重试。' : '账号操作未完成，请稍后重试。'
-    const detail = userFacingError(error, fallback)
+    const detail = localizeMessage(error, fallback)
     setAdminMessage(changed ? `操作已完成，但列表刷新失败。${detail}` : detail, true)
   } finally {
     delete rows.dataset.busy
@@ -439,7 +444,7 @@ async function loadUsers() {
     renderUsers()
     return true
   } catch (error) {
-    status.textContent = userFacingError(error, '账号列表读取失败，请稍后重试。')
+    status.textContent = localizeMessage(error, '账号列表读取失败，请稍后刷新。')
     status.classList.add('error')
     $('#admin-count').textContent = ''
     $('#admin-rows').innerHTML = '<tr><td class="admin-empty" colspan="4">没有可显示的数据。</td></tr>'
@@ -518,3 +523,5 @@ function escapeHtml(value) { return String(value).replace(/[&<>"']/g, char => ({
     renderHeaderAccount()
   }
 })()
+
+bindReleases(callFunction,()=>profiles)

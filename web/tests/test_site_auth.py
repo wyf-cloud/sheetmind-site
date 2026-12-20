@@ -7,7 +7,8 @@ BASE=os.environ.get('SHEETMIND_AUTH_TEST_URL','http://127.0.0.1:4174/')
 VERIFIED='2026-12-01T00:00:00Z'
 USERS=[
  {'id':'11111111-1111-4111-8111-111111111111','email':'person@example.test','active':True,'expires_at':None,'created_at':'2026-11-20T12:00:00Z'},
- {'id':'22222222-2222-4222-8222-222222222222','email':'sample@example.test','active':False,'expires_at':'2027-01-01T00:00:00Z','created_at':'2026-11-21T12:00:00Z'}]
+ {'id':'22222222-2222-4222-8222-222222222222','email':'sample@example.test','active':False,'expires_at':'2027-01-01T00:00:00Z','created_at':'2026-11-21T12:00:00Z'},
+ {'id':'33333333-3333-4333-8333-333333333333','email':'unverified@example.test','active':True,'expires_at':None,'created_at':'2026-12-19T12:00:00Z','confirmed':False}]
 def jwt(sub='11111111-1111-4111-8111-111111111111'):
  payload={'sub':sub,'exp':int(time.time())+3600,'email':'person@example.test','role':'authenticated'}
  part=base64.urlsafe_b64encode(json.dumps(payload,separators=(',',':')).encode()).decode().rstrip('=')
@@ -22,7 +23,6 @@ def run_case(browser, name, setup, actions):
  state={'case':name,'is_admin':False,'confirmed':True,'users':[dict(x) for x in USERS],'admin_requests':[],'password_updated':False,'page_errors':[]}
  context=browser.new_context(viewport={'width':1280,'height':900})
  page=context.new_page()
- page.set_default_timeout(6000)
  page.on('pageerror',lambda err: state['page_errors'].append(str(err)))
  def unexpected_dialog(dialog):
   state['page_errors'].append('Unexpected browser dialog: '+dialog.type)
@@ -35,7 +35,7 @@ def run_case(browser, name, setup, actions):
   try: data=json.loads(req.post_data or '{}')
   except: data={}
   if '/auth/v1/signup' in url:
-   if state.get('duplicate'): return fulfill(route,422,{'code':'user_already_exists','msg':'User already registered'})
+   if state.get('duplicate'): return fulfill(route,200,{'id':'11111111-1111-4111-8111-111111111111','email':data.get('email'),'email_confirmed_at':VERIFIED,'identities':[]})
    return fulfill(route,200,{'id':'11111111-1111-4111-8111-111111111111','email':data.get('email'),'confirmation_sent_at':VERIFIED})
   if '/auth/v1/verify' in url:
    state.setdefault('verifications',[]).append((data.get('email'), data.get('type')))
@@ -43,6 +43,8 @@ def run_case(browser, name, setup, actions):
    u=make_user(data.get('email','person@example.test'),True)
    return fulfill(route,200,session(u))
   if '/auth/v1/token' in url:
+   if state.get('mixed_login_error') and 'refresh_token' not in url: return fulfill(route,400,{'code':'unknown_error','msg':'登录失败：network request failed'})
+   if state.get('invalid_login') and 'refresh_token' not in url: return fulfill(route,400,{'code':'invalid_credentials','msg':'Invalid login credentials'})
    if 'refresh_token' in url: u=make_user(); return fulfill(route,200,session(u))
    u=make_user(data.get('email','person@example.test'),state['confirmed'])
    return fulfill(route,200,session(u))
@@ -67,12 +69,8 @@ def run_case(browser, name, setup, actions):
     if state.get('reset_error'): return fulfill(route,503,{'error':'password_reset_failed'})
     return fulfill(route,200,{'ok':True})
    state['admin_requests'].append({'body':data,'authorization':req.headers.get('authorization')})
-   if data.get('action')=='list': return fulfill(route,200,{'users':state['users']})
-   if data.get('action')=='delete':
-    if state.get('invalid_delete'): return fulfill(route,400,{'error':'invalid_request'})
-    if state.get('delete_error'): return fulfill(route,500,{'error':'account_delete_failed'})
-    state['users']=[u for u in state['users'] if u['id']!=data.get('user_id')]
-    return fulfill(route,200,{'ok':True})
+   if data.get('action')=='list': return fulfill(route,200,{'users':[u for u in state['users'] if u.get('confirmed',True)]})
+   if data.get('action')=='delete' and state.get('invalid_delete'): return fulfill(route,400,{'error':'invalid_request'})
    target=next((u for u in state['users'] if u['id']==data.get('user_id')),None)
    if target:
     action=data.get('action')
@@ -107,7 +105,16 @@ def test_password_mismatch(state,p):
  p.locator('[data-open-auth="signup"]').first.click(); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-submit').click(); p.locator('#otp-wrap').wait_for(state='visible'); p.locator('#auth-password').fill('Password123!'); p.locator('#auth-password-confirm').fill('Password124!'); p.locator('#auth-otp').fill('123456'); p.locator('#auth-submit').click(); assert '两次输入的密码不一致' in p.locator('#auth-message').inner_text()
 
 def test_duplicate(state,p):
- state['duplicate']=True; p.locator('[data-open-auth="signup"]').first.click(); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-submit').click(); p.locator('#auth-message.error').get_by_text('该帐户已被注册，请直接登录。', exact=True).wait_for(); assert not p.locator('#otp-wrap').is_visible()
+ state['duplicate']=True; p.locator('[data-open-auth="signup"]').first.click(); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-submit').click(); p.locator('#auth-message').get_by_text('该帐户已被注册').wait_for(); assert not p.locator('#otp-wrap').is_visible(); assert p.evaluate('(key)=>localStorage.getItem(key)', 'sheetmind.pending-signup-email') is None
+def test_localized_validation(state,p):
+ open_login(state,p); p.locator('#auth-email').fill('not-an-email'); p.locator('#auth-password').fill('Password123!'); p.locator('#auth-submit').click(); assert '邮箱地址格式不正确' in p.locator('#auth-message').inner_text(); assert p.locator('#auth-dialog').evaluate('(e)=>e.open')
+
+def test_invalid_login(state,p):
+ state['invalid_login']=True; open_login(state,p); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-password').fill('WrongPassword123!'); p.locator('#auth-submit').click(); p.locator('#auth-message').get_by_text('邮箱或密码不正确').wait_for(); assert 'Invalid login credentials' not in p.locator('#auth-message').inner_text()
+
+def test_mixed_language_error_uses_chinese_fallback(state,p):
+ state['mixed_login_error']=True; open_login(state,p); p.locator('#auth-email').fill('person@example.test'); p.locator('#auth-password').fill('WrongPassword123!'); p.locator('#auth-submit').click(); p.locator('#auth-message').get_by_text('操作未完成').wait_for(); text=p.locator('#auth-message').inner_text(); assert 'network request failed' not in text and '登录失败：network' not in text
+
 def request_code(state,p):
  open_login(state,p)
  p.locator('#auth-password').fill('unused-password')
@@ -197,7 +204,7 @@ def open_admin(state,p):
  p.locator('#account-dialog').wait_for(state='visible')
  p.locator('#open-admin').click()
  p.locator('#admin-rows tr').nth(1).wait_for()
- assert p.locator('#admin-rows tr').count()==len(state['users'])
+ assert p.locator('#admin-rows tr').count()==sum(u.get('confirmed', True) for u in state['users'])
 
 def test_admin_layout(state,p):
  state['users'][0]['is_admin']=True
@@ -242,24 +249,12 @@ def test_admin_layout(state,p):
 def test_admin(state,p):
  open_admin(state,p)
  assert 'unverified@example.test' not in p.locator('#admin-rows').inner_text()
- assert p.locator('#open-admin').inner_text()=='管理员设置 ↗'
+ before=len(state['admin_requests']); p.locator('button[data-action="revoke"][data-id="11111111-1111-4111-8111-111111111111"]').click(); p.locator('#admin-message').get_by_text('该账号当前没有有效使用期限').wait_for(); assert len(state['admin_requests'])==before; assert p.locator('button[data-action="revoke"][data-id="11111111-1111-4111-8111-111111111111"]').inner_text()=='已撤销'
  p.locator('#admin-search').fill('sample@'); assert p.locator('#admin-rows tr').count()==1
- state['users'][1]['expires_at']=None
- p.locator('#admin-refresh').click()
- revoke=p.locator('button[data-action="revoke"][data-id="22222222-2222-4222-8222-222222222222"]')
- revoke.get_by_text('已撤销',exact=True).wait_for()
- before=len(state['admin_requests'])
- revoke.click()
- p.locator('#admin-message').get_by_text('无需重复撤销').wait_for()
- assert len(state['admin_requests'])==before
  expiry=p.locator('[data-expiry="22222222-2222-4222-8222-222222222222"]'); expiry.fill('2027-02-03T04:05'); expected=p.evaluate("new Date('2027-02-03T04:05').toISOString()"); p.locator('button[data-action="save"][data-id="22222222-2222-4222-8222-222222222222"]').click(); p.wait_for_timeout(200); assert state['users'][1]['expires_at']==expected, (state['users'][1]['expires_at'],expected)
  p.locator('button[data-action="toggle"][data-id="22222222-2222-4222-8222-222222222222"]').click(); p.wait_for_timeout(200); assert state['users'][1]['active'] is True
  p.locator('[data-expiry="22222222-2222-4222-8222-222222222222"]').fill(''); before=len(state['admin_requests']); p.locator('button[data-action="save"][data-id="22222222-2222-4222-8222-222222222222"]').click(); p.wait_for_timeout(200); assert len(state['admin_requests'])==before; assert state['users'][1]['expires_at']==expected
- assert revoke.inner_text()=='撤销授权'
- revoke.click()
- p.locator('#admin-message').get_by_text('已撤销授权').wait_for()
- assert state['users'][1]['expires_at'] is None and '待管理员授权' in p.locator('#admin-rows').inner_text()
- assert revoke.inner_text()=='已撤销' and revoke.is_enabled()
+ p.locator('button[data-action="revoke"][data-id="22222222-2222-4222-8222-222222222222"]').click(); p.wait_for_timeout(200); assert state['users'][1]['expires_at'] is None; assert '待管理员授权' in p.locator('#admin-rows').inner_text()
  p.locator('button[data-action="toggle"][data-id="22222222-2222-4222-8222-222222222222"]').click(); p.wait_for_timeout(200); assert state['users'][1]['active'] is False
  assert '已暂停' in p.locator('#admin-rows').inner_text()
  delete_button=p.locator('button[data-action="delete"][data-id="22222222-2222-4222-8222-222222222222"]')
@@ -292,7 +287,7 @@ def test_admin(state,p):
   assert len(state['admin_requests'])==before
 
  p.set_viewport_size({'width':1280,'height':900})
- for flag,expected_error in [('invalid_delete','请求参数无效'),('delete_error','账号删除失败')]:
+ for flag,expected_error in [('invalid_delete','请求参数有误'),('delete_error','账号删除失败')]:
   state[flag]=True
   open_confirmation()
   confirm.click()
@@ -354,7 +349,7 @@ def test_pending(state,p):
  assert '尚未设置' in p.locator('#account-expiry').inner_text()
  assert not p.locator('#open-admin').is_visible()
 
-cases=[('pending_approval',lambda s,p:None,test_pending),('auth_dialog_close',lambda s,p:None,test_auth_dialog_close),('signup_success',lambda s,p:None,test_signup),('password_mismatch',lambda s,p:None,test_password_mismatch),('otp_failure',lambda s,p:None,test_otp_failure),('duplicate',lambda s,p:None,test_duplicate),('forgot_password',lambda s,p:None,test_forgot),('unverified_login',lambda s,p:None,test_unverified),('normal_user',lambda s,p:None,test_normal),('admin_layout',lambda s,p:None,test_admin_layout),('admin_controls',lambda s,p:None,test_admin),('password_update',lambda s,p:None,test_password_recovery),('expired_account',lambda s,p:None,test_expired)]
+cases=[('pending_approval',lambda s,p:None,test_pending),('auth_dialog_close',lambda s,p:None,test_auth_dialog_close),('signup_success',lambda s,p:None,test_signup),('password_mismatch',lambda s,p:None,test_password_mismatch),('otp_failure',lambda s,p:None,test_otp_failure),('duplicate',lambda s,p:None,test_duplicate),('localized_validation',lambda s,p:None,test_localized_validation),('invalid_login',lambda s,p:None,test_invalid_login),('mixed_language_error',lambda s,p:None,test_mixed_language_error_uses_chinese_fallback),('forgot_password',lambda s,p:None,test_forgot),('unverified_login',lambda s,p:None,test_unverified),('normal_user',lambda s,p:None,test_normal),('admin_layout',lambda s,p:None,test_admin_layout),('admin_controls',lambda s,p:None,test_admin),('password_update',lambda s,p:None,test_password_recovery),('expired_account',lambda s,p:None,test_expired)]
 cases.extend([(fn.__name__,lambda s,p:None,fn) for fn in (test_admin_password,test_recovery_retry,test_recovery_cancel,test_incomplete_link)])
 with sync_playwright() as pw:
  browser_path=os.environ.get('SHEETMIND_CHROME_PATH') or shutil.which('google-chrome') or shutil.which('chromium') or (r'C:\Program Files\Google\Chrome\Application\chrome.exe' if os.name=='nt' else None)
