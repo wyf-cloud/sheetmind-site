@@ -19,7 +19,7 @@ export function bindReleases(callFunction,getUsers) {
  <label class="release-wide">安装包签名证书指纹<input name="signer_thumbprint" required pattern="[A-F0-9]{40}" placeholder="40 位大写证书指纹"></label>
  <label class="release-wide">更新日志<textarea name="notes" rows="5" maxlength="20000" required></textarea></label>
  <label class="release-wide">已签名的 MSI 安装包<input id="release-package" type="file" accept=".msi" required></label>
- <label class="release-check release-wide"><input name="mandatory" type="checkbox">重要更新提醒</label>
+ <label class="release-check release-wide"><input name="mandatory" type="checkbox">要求更新后继续使用助手</label>
  <div class="release-wide"><button type="submit">上传安装包并保存草稿</button></div></form></section>
  <section data-panel="permission" hidden><form id="update-permission-form"><h3 class="release-wide">单独管理用户更新权限</h3><p class="release-wide">尚未配置的账号随有效使用授权获得正式版更新。单独配置后，以下设置生效，使用授权保持原样。</p>
  <label class="release-wide">用户<select name="user_id" required></select></label>
