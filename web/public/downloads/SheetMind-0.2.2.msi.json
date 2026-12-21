@@ -1,0 +1,9 @@
+{
+  "notes": "# SheetMind v0.2.2\n\n## Account session enforcement\n\n- An active plugin session now requires successful online verification. Network loss, account-service failure, or timeout immediately disables account-backed assistant features until the next successful verification.\n- Excel and WPS check the cloud session every 10 seconds while running. If the same account signs in elsewhere, the previous instance detects the replaced session on its next check and stops active assistant requests.\n- Account-status and refresh-token requests time out after 5 seconds. Valid access tokens are reused for session checks to avoid unnecessary refresh requests.\n\n## Compatibility and availability\n\n- Requires an internet connection for each active-session verification. Offline use of account-backed assistant features is no longer available.\n- Existing installations must install this version to receive the new client-side session policy.\n- The MSI package does not carry an Authenticode publisher signature. Verify the published SHA-256 before installation. Excel VSTO manifests are signed during the build.\n",
+  "signer_thumbprint": null,
+  "version": "0.2.2",
+  "title": "SheetMind 表格 AI 助手 v0.2.2",
+  "source_commit": "1c53ae453cfb1ebe3d64fa87a383c1039afe8db2",
+  "size_bytes": 999424,
+  "sha256": "5f6a404a14eb533a34f6f850e93bad61b9063494dfca31692eab07f0b7315247"
+}
