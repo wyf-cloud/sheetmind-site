@@ -24,14 +24,12 @@ export function parseUsageMeter(payload: any) {
 }
 
 export async function readUsage(admin: any, deps: { env: (name: string) => string | undefined, fetcher?: typeof fetch, now?: () => number }, signal: AbortSignal) {
-  const rows: any[] = []
-  for (let offset = 0; ; offset += pageSize) {
-    const result = await admin.schema('storage').from('objects').select('bucket_id,metadata').range(offset, offset + pageSize - 1).abortSignal(signal)
-    if (result.error) throw result.error
-    rows.push(...(result.data || []))
-    if ((result.data || []).length < pageSize) break
-  }
-  const storage = summarizeStorage(rows)
+  const result = await admin.rpc('system_storage_usage').abortSignal(signal)
+  if (result.error) throw result.error
+  const buckets = (result.data || []).map((row: any) => ({
+    id: String(row.bucket_id || '未命名 Bucket'), bytes: bytes(row.bytes), objects: Number(row.objects) || 0,
+  }))
+  const storage = { bytes: buckets.reduce((sum: number, row: any) => sum + row.bytes, 0), objects: buckets.reduce((sum: number, row: any) => sum + row.objects, 0), buckets }
   const token = deps.env('SHEETMIND_MANAGEMENT_TOKEN')
   const org = deps.env('SHEETMIND_ORG_SLUG')
   const project = deps.env('SHEETMIND_PROJECT_REF') || deps.env('SUPABASE_URL')?.match(/^https:\/\/([^.]+)\./)?.[1]
@@ -42,4 +40,3 @@ export async function readUsage(admin: any, deps: { env: (name: string) => strin
   if (!response.ok) return { storage, egress: { configured: true, bytes: 0, cached_bytes: 0, uncached_bytes: 0, breakdown: [], start_at: start.toISOString(), end_at: new Date(now).toISOString(), error: 'management_api_unavailable' } }
   return { storage, egress: { configured: true, ...parseUsageMeter(await response.json()), error: null } }
 }
-

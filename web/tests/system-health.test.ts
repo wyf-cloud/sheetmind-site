@@ -103,9 +103,7 @@ Deno.test('usage meter parses totals and cached variants', () => {
 })
 
 Deno.test('usage reader combines Storage objects with platform egress meter', async () => {
-  const admin = { schema: () => ({ from: () => ({ select: () => ({ range: () => ({ abortSignal: async () => ({ data: [
-    { bucket_id: 'packages', metadata: { size: 1024 } },
-  ], error: null }) }) }) }) }) }
+  const admin = { rpc: () => ({ abortSignal: async () => ({ data: [{ bucket_id: 'packages', bytes: 1024, objects: 1 }], error: null }) }) }
   const result = await readUsage(admin, {
     env: name => ({ SHEETMIND_MANAGEMENT_TOKEN: 'fixture-token', SHEETMIND_ORG_SLUG: 'fixture-org', SHEETMIND_PROJECT_REF: 'fixture-project' } as Record<string, string>)[name],
     now: () => Date.parse('2026-12-21T06:00:00Z'),
@@ -116,5 +114,13 @@ Deno.test('usage reader combines Storage objects with platform egress meter', as
       return Response.json({ data: { attributes: { quantity: 4096, breakdown: [{ name: 'cached', quantity: 1024 }, { name: 'uncached', quantity: 3072 }] } } })
     },
   }, new AbortController().signal)
-  assert(result.storage.bytes === 1024 && result.egress.bytes === 4096 && result.egress.cached_bytes === 1024 && result.egress.uncached_bytes === 3072)
+  assert(result.storage.bytes === 1024 && result.storage.objects === 1 && result.egress.bytes === 4096 && result.egress.cached_bytes === 1024 && result.egress.uncached_bytes === 3072)
+})
+
+
+Deno.test('usage endpoint degrades without hiding health UI', async () => {
+  const f = fixture()
+  const response = await f.send('usage')
+  const body = await response.json()
+  assert(response.status === 200 && body.usage.storage === null && body.usage.egress.error === 'usage_unavailable')
 })

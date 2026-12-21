@@ -73,9 +73,9 @@ export function bindHealth(call) {
     $('[data-check]').disabled = $('[data-refresh]').disabled = true
     try {
       if (run) await call('system-health',{action:'check'})
-      const [{ checks }, { usage }] = await Promise.all([
-        call('system-health',{action:'history'}), call('system-health',{action:'usage'})
-      ])
+      const { checks } = await call('system-health',{action:'history'})
+      let usage = null
+      try { usage = (await call('system-health',{action:'usage'})).usage } catch { usage = null }
       if (id !== requestId) return
       render(checks, usage); status.textContent = ''
     } catch {

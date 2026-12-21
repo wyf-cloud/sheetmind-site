@@ -11,12 +11,17 @@ const db = new PGlite({ extensions: { pgcrypto } });
 const sql=(await Promise.all((await readdir(migrations)).filter(name=>name.endsWith('.sql')).sort().map(name=>readFile(path.join(migrations,name),'utf8')))).join('\n');
 const report = { engine:'PGlite PostgreSQL WASM',scope:'local isolated database with fixture Auth schema',createdAt:new Date().toISOString(),checks: [] };
 const check=(name,ok,detail='')=>report.checks.push({name,ok,detail});
-await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS; CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,raw_user_meta_data jsonb default '{}'::jsonb); CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$; CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $$ SELECT current_setting('request.jwt.claim.role',true) $$; GRANT USAGE ON SCHEMA auth TO authenticated,service_role; GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated,service_role; GRANT EXECUTE ON FUNCTION auth.role() TO authenticated,service_role;`);
+await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS; CREATE SCHEMA auth; CREATE SCHEMA storage; CREATE TABLE storage.objects(bucket_id text, metadata jsonb); CREATE TABLE auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,raw_user_meta_data jsonb default '{}'::jsonb); CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$; CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $$ SELECT current_setting('request.jwt.claim.role',true) $$; GRANT USAGE ON SCHEMA auth TO authenticated,service_role; GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated,service_role; GRANT EXECUTE ON FUNCTION auth.role() TO authenticated,service_role;`);
 await db.exec(`INSERT INTO auth.users(id,email) VALUES ('33333333-3333-3333-3333-333333333333','other@example.test')`);
 await db.exec(sql);
 let backfill=await db.query(`SELECT email FROM public.account_profiles WHERE user_id='33333333-3333-3333-3333-333333333333'`);
 check('migration backfills users registered before deployment',backfill.rows[0]?.email==='other@example.test');
 await db.exec(sql); check('migration can be applied repeatedly',true);
+const storageFn = await db.query(`SELECT has_function_privilege('service_role','public.system_storage_usage()','EXECUTE') AS allowed`);
+check('service role can call storage usage aggregate',storageFn.rows[0].allowed===true);
+await db.exec(`INSERT INTO storage.objects(bucket_id,metadata) VALUES ('packages',jsonb_build_object('size',1024)),('packages',jsonb_build_object('size',2048)),('avatars',jsonb_build_object('size',512))`);
+const storageUsage = await db.query(`SELECT bucket_id,bytes,objects FROM public.system_storage_usage()`);
+check('storage usage aggregate returns bucket totals',storageUsage.rows.length===2 && Number(storageUsage.rows[0].bytes)===3072 && Number(storageUsage.rows[0].objects)===2);
 const health = 'public.system_health_checks';
 for (const role of ['anon','authenticated','service_role']) {
  const {rows} = await db.query(`SELECT privilege, has_table_privilege('${role}', '${health}', privilege) AS allowed

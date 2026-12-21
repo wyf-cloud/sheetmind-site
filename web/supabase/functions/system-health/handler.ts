@@ -35,7 +35,11 @@ export function createHealthHandler(deps: Dependencies, verify = workflowIdentit
       }
       const table = 'system_health_checks'
       if (body.action === 'usage') {
-        return json({ usage: await readUsage(admin, deps, AbortSignal.timeout(12000)) })
+        try {
+          return json({ usage: await readUsage(admin, deps, AbortSignal.timeout(12000)) })
+        } catch {
+          return json({ usage: { storage: null, egress: { configured: false, bytes: 0, cached_bytes: 0, uncached_bytes: 0, breakdown: [], error: 'usage_unavailable' } } })
+        }
       }
       if (body.action === 'history') {
         const since = new Date((deps.now?.() ?? Date.now()) - 30 * 86400000).toISOString()
