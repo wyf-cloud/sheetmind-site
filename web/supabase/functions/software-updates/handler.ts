@@ -78,17 +78,17 @@ export function createSoftwareUpdatesHandler(deps: Dependencies) {
     }
     if(input.action==='set_rollout'){
      if(!uuid(input.release_id)||!Number.isInteger(input.rollout_percent)||input.rollout_percent<0||input.rollout_percent>100||!Number.isInteger(input.expected_rollout_percent)||input.expected_rollout_percent<0||input.expected_rollout_percent>100)return json({error:'invalid_rollout'},400)
-     const {data:current,error:readError}=await admin.from('software_releases').select('id,version,status,rollout_percent').eq('id',input.release_id).single()
-     if(readError||!current)return json({error:'release_not_found'},404)
-     if(current.status!=='published')return json({error:'release_not_published'},409)
-     if(current.rollout_percent!==input.expected_rollout_percent)return json({error:'rollout_conflict'},409)
-     if(current.rollout_percent===input.rollout_percent)return json({ok:true,release:current,changed:false})
-     const {data:updated,error:updateError}=await admin.from('software_releases').update({rollout_percent:input.rollout_percent}).eq('id',input.release_id).eq('status','published').eq('rollout_percent',input.expected_rollout_percent).select('id,version,status,rollout_percent').single()
-     if(updateError||!updated)return json({error:'rollout_conflict'},409)
-     const {error:auditError}=await admin.from('account_audit').insert({actor_id:user.id,action:'release_rollout_update',new_values:{release_id:updated.id,version:updated.version,old_rollout_percent:input.expected_rollout_percent,rollout_percent:updated.rollout_percent}})
-     if(auditError)throw auditError
-     return json({ok:true,release:updated,changed:true})
-    }    if(input.action==='stats'){
+     const {data:result,error:rpcError}=await admin.rpc('admin_set_software_release_rollout',{p_actor_id:user.id,p_release_id:input.release_id,p_expected_rollout_percent:input.expected_rollout_percent,p_rollout_percent:input.rollout_percent})
+     if(rpcError)return json({error:'service_unavailable'},503)
+     const rpcResult:any=result
+     if(!rpcResult||typeof rpcResult!=='object')return json({error:'service_unavailable'},503)
+     if(rpcResult.ok===false){
+      const status:Record<string,number>={admin_required:403,invalid_rollout:400,release_not_found:404,release_not_published:409,rollout_conflict:409}
+      return json({error:typeof rpcResult.error==='string'?rpcResult.error:'rollout_failed'},status[rpcResult.error]||409)
+     }
+     return json(rpcResult)
+    }
+    if(input.action==='stats'){
      const {data,error}=await admin.from('software_update_events').select('user_id,release_id,event,current_version,platform,created_at').order('created_at',{ascending:false}).limit(10000)
      if(error)throw error
      const counts:Record<string,number>={},versions:Record<string,number>={},seen=new Set<string>();for(const e of data||[]){counts[e.event]=(counts[e.event]||0)+1;if(e.user_id&&!seen.has(e.user_id)){seen.add(e.user_id);versions[e.current_version]=(versions[e.current_version]||0)+1}}return json({counts,versions,sample_size:data?.length||0,limit:10000})

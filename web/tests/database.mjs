@@ -60,6 +60,24 @@ pending = await db.query(`SELECT count(*)::int AS n FROM public.account_profiles
 check('deleting Auth user cascades to account profile',pending.rows[0].n===0);
 
 await db.exec(`INSERT INTO auth.users(id,email) VALUES ('11111111-1111-1111-1111-111111111111','user@example.test'),('22222222-2222-2222-2222-222222222222','admin@example.test'),('33333333-3333-3333-3333-333333333333','other@example.test') ON CONFLICT(id) DO NOTHING; UPDATE public.account_profiles SET is_admin=true WHERE user_id='22222222-2222-2222-2222-222222222222';`);
+const rolloutFn = 'public.admin_set_software_release_rollout(uuid,uuid,integer,integer)'
+check('service role can call release rollout RPC',(await db.query(`SELECT has_function_privilege('service_role','${rolloutFn}','EXECUTE') AS allowed`)).rows[0].allowed===true)
+check('authenticated users cannot call release rollout RPC',(await db.query(`SELECT has_function_privilege('authenticated','${rolloutFn}','EXECUTE') AS allowed`)).rows[0].allowed===false)
+await db.exec(`INSERT INTO public.software_releases(id,version,version_code,channel,platform,title,notes,status,storage_path,sha256,size_bytes,signer_thumbprint,source_commit,min_version,mandatory,rollout_percent) VALUES ('55555555-5555-4555-8555-555555555555','0.2.1',2,'stable','all','SheetMind 0.2.1','Release fixture','published','packages/0.2.1/test.msi','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',10,null,'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb','0.0.0',false,100)`)
+await db.exec(`SET ROLE service_role`)
+let rolloutResult=(await db.query(`SELECT public.admin_set_software_release_rollout('22222222-2222-2222-2222-222222222222','55555555-5555-4555-8555-555555555555',100,10) AS result`)).rows[0].result
+check('admin rollout RPC lowers published release atomically',rolloutResult.ok===true&&rolloutResult.changed===true&&rolloutResult.release.rollout_percent===10)
+let rolloutState=(await db.query(`SELECT rollout_percent,sha256,source_commit,mandatory FROM public.software_releases WHERE id='55555555-5555-4555-8555-555555555555'`)).rows[0]
+check('rollout RPC preserves package identity and mandatory state',rolloutState.rollout_percent===10&&rolloutState.sha256==='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'&&rolloutState.source_commit==='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'&&rolloutState.mandatory===false)
+let rolloutAudit=(await db.query(`SELECT old_values->>'rollout_percent' AS old_percent,new_values->>'rollout_percent' AS new_percent,new_values->>'sha256' AS sha256 FROM public.account_audit WHERE action='release_rollout_update'`)).rows
+check('rollout RPC audit captures old and new coverage with package identity',rolloutAudit.length===1&&rolloutAudit[0].old_percent==='100'&&rolloutAudit[0].new_percent==='10'&&rolloutAudit[0].sha256==='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
+rolloutResult=(await db.query(`SELECT public.admin_set_software_release_rollout('22222222-2222-2222-2222-222222222222','55555555-5555-4555-8555-555555555555',10,10) AS result`)).rows[0].result
+check('same-value rollout retry is idempotent',rolloutResult.ok===true&&rolloutResult.changed===false)
+rolloutResult=(await db.query(`SELECT public.admin_set_software_release_rollout('22222222-2222-2222-2222-222222222222','55555555-5555-4555-8555-555555555555',100,25) AS result`)).rows[0].result
+check('stale rollout update is rejected',rolloutResult.ok===false&&rolloutResult.error==='rollout_conflict')
+let rolloutAuditCount=(await db.query(`SELECT count(*)::int AS n FROM public.account_audit WHERE action='release_rollout_update'`)).rows[0].n
+check('idempotent retry and stale update do not duplicate audit',rolloutAuditCount===1)
+await db.exec(`RESET ROLE`)
 for (const table of ['account_sessions']) {
  const r=await db.query(`SELECT has_table_privilege('authenticated','public.${table}','SELECT,INSERT,UPDATE,DELETE') AS allowed`);
  check(`ordinary clients have no direct access to ${table}`,r.rows[0].allowed===false);
@@ -86,12 +104,12 @@ r=await db.query(`SELECT * FROM public.account_entitlement('11111111-1111-1111-1
 let pastBlocked=false;try{await db.query(`SELECT public.admin_update_entitlement('22222222-2222-2222-2222-222222222222','11111111-1111-1111-1111-111111111111','set_expiry',now()-interval '1 second')`)}catch(e){pastBlocked=String(e.message).includes('invalid_expiry')}check('administrator must save a future deadline',pastBlocked);
 await db.query(`SELECT public.admin_update_entitlement('22222222-2222-2222-2222-222222222222','11111111-1111-1111-1111-111111111111','set_expiry',now()+interval '1 day')`);
 r=await db.query(`SELECT expires_at,active,reason FROM public.account_entitlement('11111111-1111-1111-1111-111111111111')`); check('admin RPC changes target expiry and entitlement is active before deadline',r.rows.length===1&&r.rows[0].active===true,JSON.stringify(r.rows));
-r=await db.query(`SELECT count(*)::int AS n FROM public.account_audit`); check('admin operation writes audit row',r.rows[0].n===2,JSON.stringify(r.rows[0]));
+r=await db.query(`SELECT count(*)::int AS n FROM public.account_audit WHERE action<>'release_rollout_update'`); check('admin operation writes audit row',r.rows[0].n===2,JSON.stringify(r.rows[0]));
 await db.exec(`RESET ROLE; SET ROLE authenticated; SET request.jwt.claim.sub='11111111-1111-1111-1111-111111111111'; SET request.jwt.claim.role='authenticated';`);
 r=await db.query(`SELECT count(*)::int AS n FROM public.account_audit`); check('ordinary users cannot read populated audit history',r.rows[0].n===0);
 r=await db.query(`SELECT has_table_privilege('authenticated','public.account_profiles','UPDATE') AS allowed`); check('ordinary users cannot alter profile privileges or account state',r.rows[0].allowed===false);
 r=await db.query(`SELECT has_function_privilege('authenticated','public.account_entitlement(uuid)','EXECUTE') AS allowed`); check('ordinary users cannot query arbitrary entitlements through RPC',r.rows[0].allowed===false);
-await db.exec(`RESET ROLE; SET ROLE authenticated; SET request.jwt.claim.sub='22222222-2222-2222-2222-222222222222'; SET request.jwt.claim.role='authenticated';`); r=await db.query(`SELECT count(*)::int AS n FROM public.account_audit`); check('admin can read audit history through RLS',r.rows[0].n===2,JSON.stringify(r.rows[0])); await db.exec(`RESET ROLE; SET ROLE service_role; SET request.jwt.claim.role='service_role';`);
+await db.exec(`RESET ROLE; SET ROLE authenticated; SET request.jwt.claim.sub='22222222-2222-2222-2222-222222222222'; SET request.jwt.claim.role='authenticated';`); r=await db.query(`SELECT count(*)::int AS n FROM public.account_audit WHERE action<>'release_rollout_update'`); check('admin can read audit history through RLS',r.rows[0].n===2,JSON.stringify(r.rows[0])); await db.exec(`RESET ROLE; SET ROLE service_role; SET request.jwt.claim.role='service_role';`);
 let selfBlocked=false; try{await db.query(`SELECT public.admin_update_entitlement('22222222-2222-2222-2222-222222222222','22222222-2222-2222-2222-222222222222','suspend',null)`)}catch(e){selfBlocked=String(e.message).includes('self_protection')} check('database prevents the sole admin from suspending itself',selfBlocked);
 await db.exec(`RESET ROLE; UPDATE public.account_profiles SET expires_at=now()-interval '1 second' WHERE user_id='11111111-1111-1111-1111-111111111111'; SET ROLE service_role;`);
 r=await db.query(`SELECT active,reason FROM public.account_entitlement('11111111-1111-1111-1111-111111111111')`); check('deadline reached is reported as expired',r.rows.length===1&&r.rows[0].active===false&&r.rows[0].reason==='expired',JSON.stringify(r.rows));

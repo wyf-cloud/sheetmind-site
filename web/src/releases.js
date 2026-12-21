@@ -55,7 +55,7 @@ export function bindReleases(callFunction,getUsers) {
       if(!Number.isInteger(percent)||percent<0||percent>100)throw new Error('灰度范围须为 0 至 100 的整数。')
       if(percent===r.rollout_percent){message('灰度范围未变更。');return}
       if(!confirm(`确认将 v${r.version} 灰度范围从 ${r.rollout_percent}% 调整为 ${percent}%？后续更新检查按新范围分发，已安装版本保持不变。`))return
-      await call({action:'rollout',release_id:r.id,expected_rollout_percent:r.rollout_percent,rollout_percent:percent})
+      await call({action:'set_rollout',release_id:r.id,expected_rollout_percent:r.rollout_percent,rollout_percent:percent})
       await list()
       message(`v${r.version} 灰度范围已保存为 ${percent}%。`)
      })

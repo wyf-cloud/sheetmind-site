@@ -18,13 +18,15 @@ const rules:[string,any,any,any,boolean][]=[
 for(const [name,p,g,r,want] of rules)Deno.test('permission '+name,()=>assert(canUpdate(p,g,r,'0.1.0',now)===want))
 function fixture(options:any={}){
  const calls:string[]=[]
+ const rpcBodies:any[]=[]
  const deps:Dependencies={env:n=>({SUPABASE_URL:'https://fixture.supabase.test',SUPABASE_ANON_KEY:'anon',SUPABASE_SERVICE_ROLE_KEY:'service'} as Record<string,string>)[n],now:()=>now,fetcher:(async(input,init)=>{
   const req=new Request(input,init),url=new URL(req.url);calls.push(req.method+' '+url.pathname)
   let data:any=[];let status=200
   if(url.pathname==='/auth/v1/user'){data={id:user,email_confirmed_at:options.unconfirmed?null:'2029-01-01'};if(options.badToken){data={message:'invalid'};status=401}}
   else if(url.pathname.includes('/account_profiles')){data={...profile,is_admin:!!options.admin,...options.profile}}
   else if(url.pathname.includes('/software_update_permissions')){data=options.permission??null}
-  else if(url.pathname.includes('/software_releases')){if(options.dbError){status=500;data={message:'outage'}}else if(req.method==='PATCH'){if(options.rolloutConflict){status=409;data={message:'conflict'}}else data={...release,...options.release,rollout_percent:options.updatedRollout??options.rollout??10}}else data=req.method==='GET'&&url.searchParams.get('id')?{...release,...options.release}:req.method==='POST'?[{...release}]:options.releases??[{...release,...options.release}]}
+  else if(url.pathname.includes('/rpc/admin_set_software_release_rollout')){rpcBodies.push(await req.json());data=options.rpcResult??{ok:true,changed:true,release:{id,version:'0.2.0',status:'published',rollout_percent:10}}}
+  else if(url.pathname.includes('/software_releases')){if(options.dbError){status=500;data={message:'outage'}}else data=req.method==='GET'&&url.searchParams.get('id')?{...release,...options.release}:req.method==='POST'?[{...release}]:options.releases??[{...release,...options.release}]}
   else if(url.pathname.includes('/storage/v1/object/list/')){data=options.missingPackage?[]:[{name:'test.msi',metadata:{size:options.wrongSize?1:10}}]}
   else if(url.pathname.includes('/storage/v1/object/upload/sign/')){data={url:'/object/upload/sign/software-updates/packages/test.msi?token=fixture'}}
   else if(url.pathname.includes('/account_audit')){data={}}
@@ -34,7 +36,7 @@ function fixture(options:any={}){
   return new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}})
  }) as typeof fetch}
  const handler=createSoftwareUpdatesHandler(deps)
- return {calls,send:(input:any,auth=true,method='POST')=>handler(new Request('https://fixture.test',{method,headers:{'content-type':'application/json',...(auth?{authorization:'Bearer fixture'}:{})},...(method==='POST'?{body:JSON.stringify(input)}:{})}))}
+ return {calls,rpcBodies,send:(input:any,auth=true,method='POST')=>handler(new Request('https://fixture.test',{method,headers:{'content-type':'application/json',...(auth?{authorization:'Bearer fixture'}:{})},...(method==='POST'?{body:JSON.stringify(input)}:{})}))}
 }
 const check={action:'check',current_version:'0.1.0',platform:'excel'}
 Deno.test('no token rejected before service calls',async()=>{const f=fixture();assert((await f.send(check,false)).status===401);assert(f.calls.length===0)})
@@ -74,7 +76,6 @@ Deno.test('administrator validates draft fields',async()=>assert((await fixture(
 Deno.test('administrator can save unsigned release metadata',async()=>{const r=await fixture({admin:true}).send({action:'save',release:{version:'0.2.1',channel:'stable',platform:'all',title:'SheetMind v0.2.1',notes:'Release',storage_path:'packages/0.2.1/release.msi',sha256:'a'.repeat(64),size_bytes:10,signer_thumbprint:null,source_commit:'b'.repeat(40),min_version:'0.0.0',mandatory:false,rollout_percent:100}});assert(r.status===200)})
 Deno.test('administrator rejects expired update grant',async()=>assert((await fixture({admin:true}).send({action:'permission',user_id:user,enabled:true,permanent:false,allow_beta:false,allow_major:true,expires_at:'2029-01-01'})).status===400))
 Deno.test('ordinary user denied admin set_rollout',async()=>{assert((await fixture().send({action:'set_rollout',release_id:id,expected_rollout_percent:100,rollout_percent:10})).status===403)})
-Deno.test('administrator lowers published rollout with audit',async()=>{const f=fixture({admin:true,rollout:10});const r=await f.send({action:'set_rollout',release_id:id,expected_rollout_percent:100,rollout_percent:10});const j=await r.json();assert(r.status===200&&j.ok===true&&j.changed===true&&j.release.rollout_percent===10&&f.calls.some(c=>c==='PATCH /rest/v1/software_releases')&&f.calls.some(c=>c==='POST /rest/v1/account_audit'))})
-Deno.test('set_rollout rejects stale expected value',async()=>{const r=await fixture({admin:true,rolloutConflict:true}).send({action:'set_rollout',release_id:id,expected_rollout_percent:90,rollout_percent:10});assert(r.status===409)})
-Deno.test('set_rollout rejects unpublished release',async()=>{const r=await fixture({admin:true,release:{status:'draft'}}).send({action:'set_rollout',release_id:id,expected_rollout_percent:100,rollout_percent:10});assert(r.status===409)})
-Deno.test('set_rollout rejects invalid values',async()=>{const r=await fixture({admin:true}).send({action:'set_rollout',release_id:id,expected_rollout_percent:100,rollout_percent:101});assert(r.status===400)})
+Deno.test('administrator invokes atomic rollout RPC with audit owned by migration',async()=>{const f=fixture({admin:true});const r=await f.send({action:'set_rollout',release_id:id,expected_rollout_percent:100,rollout_percent:10});const j=await r.json();const body=f.rpcBodies[0];assert(r.status===200&&j.ok===true&&j.changed===true&&j.release.rollout_percent===10&&body.p_actor_id===user&&body.p_release_id===id&&body.p_expected_rollout_percent===100&&body.p_rollout_percent===10&&f.calls.some(c=>c==='POST /rest/v1/rpc/admin_set_software_release_rollout')&&!f.calls.some(c=>c.includes('/account_audit'))&&!f.calls.some(c=>c==='PATCH /rest/v1/software_releases'))})
+Deno.test('set_rollout maps RPC jsonb errors',async()=>{for(const [error,status] of [['release_not_found',404],['release_not_published',409],['rollout_conflict',409],['invalid_rollout',400],['admin_required',403]] as const){const r=await fixture({admin:true,rpcResult:{ok:false,error}}).send({action:'set_rollout',release_id:id,expected_rollout_percent:100,rollout_percent:10});const j=await r.json();assert(r.status===status&&j.error===error)}})
+Deno.test('set_rollout rejects invalid values before RPC',async()=>{const f=fixture({admin:true});const r=await f.send({action:'set_rollout',release_id:id,expected_rollout_percent:100,rollout_percent:101});assert(r.status===400&&f.rpcBodies.length===0)})
