@@ -9,9 +9,10 @@
     "preview": "vite preview --host 0.0.0.0",
     "test:database": "node tests/database.mjs",
     "test:edge": "deno test --node-modules-dir=manual tests/edge-functions.test.ts tests/system-health.test.ts",
-    "test": "npm run test:database && npm run test:edge && npm run test:updates && npm run test:video",
+    "test": "npm run test:database && npm run test:edge && npm run test:updates && npm run test:video && npm run test:release-info",
     "test:updates": "deno test --node-modules-dir=manual tests/software-updates.test.ts",
-    "test:video": "node --test tests/product-film.test.mjs"
+    "test:video": "node --test tests/product-film.test.mjs",
+    "test:release-info": "node --test tests/release-info.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.120.1",

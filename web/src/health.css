@@ -33,3 +33,11 @@
 #health-dialog th { position:sticky; top:0; background:#f4f8f5 }
 @media(max-width:440px){ #health-dialog table { font-size:12px } #health-dialog dl { grid-template-columns:1fr 1fr; gap:12px 6px } #health-dialog dd { font-size:14px } }
 @media(max-width:480px){ #health-dialog h3 small { display:block; margin-top:3px } }
+#health-dialog .usage-heading { display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-top:24px }
+#health-dialog .usage-heading h3 { margin:0 }
+#health-dialog .usage-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:10px 0 22px }
+#health-dialog .usage-grid article { min-width:0; padding:14px; border:1px solid #dce6df; border-radius:12px; background:#f8fbf9 }
+#health-dialog .usage-grid h4 { margin:0 0 6px; font-size:14px; font-weight:600 }
+#health-dialog .usage-grid strong { display:block; color:#173e32; font-size:17px; overflow-wrap:anywhere }
+#health-dialog .usage-grid span { display:block; margin-top:5px; color:#586d63; font-size:12px; overflow-wrap:anywhere }
+@media(max-width:440px){ #health-dialog .usage-grid { grid-template-columns:1fr } }

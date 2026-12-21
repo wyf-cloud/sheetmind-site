@@ -1,6 +1,7 @@
 import { clients, type Dependencies } from '../_shared/dependencies.ts'
 import { corsHeaders, json } from '../_shared/http.ts'
 import { workflowIdentity } from './identity.ts'
+import { readUsage } from './usage.ts'
 
 const fields = 'checked_at,source,profiles_ok,sessions_ok,releases_ok,stable_version,duration_ms,ok'
 export function createHealthHandler(deps: Dependencies, verify = workflowIdentity) {
@@ -11,7 +12,7 @@ export function createHealthHandler(deps: Dependencies, verify = workflowIdentit
     const bearer = /^Bearer (\S+)$/i.exec(auth)
     if (!bearer) return json({ error: 'not_authenticated' }, 401)
     const body = await req.json().catch(() => null)
-    if (!['probe', 'history', 'check'].includes(body?.action)) return json({ error: 'invalid_request' }, 400)
+    if (!['probe', 'history', 'check', 'usage'].includes(body?.action)) return json({ error: 'invalid_request' }, 400)
     const ci = body.action === 'probe'
     let source = 'manual', run_key: string | null = null
     try {
@@ -33,6 +34,9 @@ export function createHealthHandler(deps: Dependencies, verify = workflowIdentit
           return json({ error: 'admin_required' }, 403)
       }
       const table = 'system_health_checks'
+      if (body.action === 'usage') {
+        return json({ usage: await readUsage(admin, deps, AbortSignal.timeout(12000)) })
+      }
       if (body.action === 'history') {
         const since = new Date((deps.now?.() ?? Date.now()) - 30 * 86400000).toISOString()
         const read = (manual: boolean) => {
@@ -69,3 +73,4 @@ export function createHealthHandler(deps: Dependencies, verify = workflowIdentit
     }
   }
 }
+

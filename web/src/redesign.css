@@ -192,6 +192,9 @@ body { background: var(--bg); color: var(--ink) }
 .workflow-heading p,.workflow-steps p,.faq-list details p,.account-copy p { color: #647067; font-size: 14px; line-height: 1.9 }
 .workflow-heading>div { max-width: 410px }
 .workflow-heading>div .button { margin-top: 10px }
+.workflow-heading .download-meta { margin-top: 12px; overflow-wrap: anywhere }
+.workflow-heading .download-meta code { font-size: 11px; overflow-wrap: anywhere }
+
 .workflow-steps { margin-top: 59px; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: clamp(26px,5vw,72px) }
 .workflow-steps article { position: relative; padding-top: 24px }
 .step-line { position: absolute; left: 0; top: 0; width: 100%; height: 1px; background: #d6ded4 }
