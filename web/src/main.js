@@ -1,3 +1,4 @@
+import { bindProductFilm } from './product-film.js'
 import { bindReleases } from './releases.js'
 import './style.css'
 import './demo.css'
@@ -13,6 +14,8 @@ import './design-motion.js'
 import './demo.js'
 import { closeDialogWithMotion } from './liquid-motion.js'
 import { configured, supabase, functionUrl, recoveryLink, createRecoveryAuth } from './supabase.js'
+bindProductFilm()
+
 const $ = (selector) => document.querySelector(selector)
 
 const SERVICE_MESSAGES = {

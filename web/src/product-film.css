@@ -25,3 +25,25 @@
   .film-player { border-radius: 10px }
   .film-footer { align-items: flex-start; flex-direction: column; gap: 8px }
 }
+
+/* Keep the poster visible while a complete local playback copy is prepared. */
+.film-player { position: relative }
+.film-loading { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; background: rgb(0 0 0 / 35%) }
+.film-loading[hidden] { display: none }
+.film-loading-card { display: flex; align-items: center; flex-direction: column; gap: 12px; width: min(100%, 380px); padding: clamp(16px, 3vw, 28px); border: 1px solid rgb(255 255 255 / 18%); border-radius: 14px; color: #fff; background: rgb(7 21 18 / 90%); text-align: center }
+.film-loading-card p { margin: 0; font-size: clamp(12px, 1.4vw, 14px); line-height: 1.7 }
+.film-progress { width: 100%; height: 7px; accent-color: #d9f578; border: 0; border-radius: 8px; overflow: hidden }
+.film-progress::-webkit-progress-bar { background: #34443e }
+.film-progress::-webkit-progress-value { background: #d9f578 }
+.film-progress::-moz-progress-bar { background: #d9f578 }
+.film-progress-text { font-size: 12px; font-variant-numeric: tabular-nums }
+.film-loading-card [hidden] { display: none }
+.film-play { min-height: 42px }
+.film-play:disabled { opacity: .65; cursor: wait }
+.film-noscript { position: relative; z-index: 1; margin: 0; padding: 16px; color: #fff; background: #071512 }
+.film-noscript a { color: #d9f578 }
+@media (max-width: 420px) {
+  .film-loading { padding: 10px }
+  .film-loading-card { gap: 8px; padding: 12px }
+  .film-play { min-height: 36px; padding-block: 7px }
+}

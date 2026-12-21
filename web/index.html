@@ -59,13 +59,19 @@
         <div><h2 id="product-film-title">23 秒，认识 SheetMind。</h2><p id="product-film-description">从提问、分析到确认写入，看看表格里的工作如何衔接。</p></div>
         <span class="film-format">产品短片 · 60 fps</span>
       </div>
-      <div class="film-player">
-        <video id="sheetmind-film" controls playsinline preload="none" width="1920" height="1080" poster="./media/sheetmind-film-poster.jpg" aria-label="SheetMind 产品介绍短片" aria-describedby="product-film-description">
-          <source src="./media/sheetmind-1080p-60fps.mp4" type="video/mp4" />
-          <p>请<a href="./media/sheetmind-1080p-60fps.mp4">打开产品短片</a>观看。</p>
-        </video>
+      <div class="film-player" data-film-state="loading" aria-busy="true">
+        <video id="sheetmind-film" data-src="./media/sheetmind-1080p-60fps.mp4" playsinline preload="none" width="1920" height="1080" poster="./media/sheetmind-film-poster.jpg" aria-label="SheetMind 产品介绍短片" aria-describedby="product-film-description film-status"></video>
+        <div class="film-loading">
+          <div class="film-loading-card">
+            <p id="film-status" role="status">正在加载完整短片，加载完成后即可播放</p>
+            <progress class="film-progress" max="100" value="0" aria-label="短片下载进度"></progress>
+            <span class="film-progress-text" aria-hidden="true">0%</span>
+            <button type="button" class="button button-accent film-play" disabled>正在加载…</button>
+          </div>
+        </div>
+        <noscript><p class="film-noscript">请启用 JavaScript 预加载短片，或<a href="./media/sheetmind-1080p-60fps.mp4">直接打开视频</a>。</p></noscript>
       </div>
-      <div class="film-footer"><span>点击播放，支持声音与全屏观看</span><a href="./media/SheetMind-4K-60fps.mp4" target="_blank" rel="noopener">观看 4K 原片 <span>3840 × 2160 · 约 83 MiB</span><span aria-hidden="true">↗</span></a></div>
+      <div class="film-footer"><span>打开页面即预加载 · 加载完成后点击播放，支持声音与全屏观看</span><a href="./media/SheetMind-4K-60fps.mp4" target="_blank" rel="noopener">观看 4K 原片 <span>3840 × 2160 · 约 83 MiB</span><span aria-hidden="true">↗</span></a></div>
     </section>
     <section class="manifesto section-wrap" id="capabilities"><div class="section-index">01 <span>能力</span></div><div class="manifesto-main"><h2>一张表，四种用法。</h2><p>切换功能，试试从看懂数据到写回结果的每一步。</p></div></section>
     <section class="studio section-wrap" aria-label="试用功能示例">

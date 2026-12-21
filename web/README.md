@@ -119,10 +119,10 @@ where p.user_id=u.id
 
 ## 首页产品视频
 
-首页互动演示下方展示约 23 秒的 SheetMind 产品短片。播放器使用浏览器原生控制，用户点击后才加载视频，保留声音、进度拖动与全屏功能，手机端内联播放。
+首页互动演示下方展示约 23 秒的 SheetMind 产品短片。页面初始化即通过 Fetch 完整下载 1080p 短片，显示下载进度。下载结束并确认媒体就绪后显示“播放短片”，点击后使用内存 Blob 播放，保留原生声音、进度拖动与全屏控制，手机端内联播放。下载期间禁止播放，无自动播放。45 秒没有收到数据时显示重试入口，持续有数据的慢速下载可以继续。缓存遵循服务器 HTTP 响应头，下载完成后的拖动和重播复用同一 Blob。未观看视频的访客也会产生约 7.35 MiB 的视频下载，4K 原片仍仅在单独点击后请求。离开页面时释放资源，通过浏览器后退缓存恢复的页面保留视频。禁用 JavaScript 时提供原视频链接。
 
 - `public/media/sheetmind-1080p-60fps.mp4` 是 H.264 / AAC 的 1080p、60fps 网页播放版，约 7.3 MiB，已开启 MP4 faststart。
 - `public/media/SheetMind-4K-60fps.mp4` 保留用户提供的 4K、60fps 原片，通过播放器下方入口打开。
 - `public/media/sheetmind-film-poster.jpg` 是从原片截取的封面。
 
-`npm test` 包含视频资源与延迟加载配置的静态回归。启动生产预览后，运行 `python web/tests/test_site_video.py`，验证五种屏幕宽度的布局、封面、实际播放、拖动、重播和原片分段请求。通过环境变量 `SHEETMIND_VIDEO_TEST_URL` 可验证线上部署。
+`npm test` 包含视频资源、完整预加载门控及下载器的回归。启动生产预览后，运行 `python web/tests/test_site_video.py`，验证五种屏幕宽度的布局、封面、自动预加载、播放、拖动、重播和原片分段请求，以及加载中禁止播放、离线重播、失败重试和未知文件大小等场景。通过环境变量 `SHEETMIND_VIDEO_TEST_URL` 可验证线上部署。
