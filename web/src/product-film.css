@@ -1,0 +1,27 @@
+/* Keep the product film in the same reading flow as the interactive demo. */
+.hero-actions { flex-wrap: wrap }
+.product-film { padding-block: 20px 76px; scroll-margin-top: 108px }
+.film-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 24px }
+.film-heading h2 { margin: 0; color: var(--ink); font-size: clamp(26px, 3.2vw, 42px); font-weight: 700; line-height: 1.3; letter-spacing: -.04em }
+.film-heading p { margin: 14px 0 0; color: var(--muted); font-size: 14px; line-height: 1.8 }
+.film-format { flex-shrink: 0; padding-bottom: 3px; color: var(--muted); font-size: 12px }
+.film-player { overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: #071512 }
+.film-player video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: contain; background: #071512 }
+.film-player video:focus-visible { outline: 3px solid var(--lime); outline-offset: -4px }
+.film-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; margin-top: 16px; color: var(--muted); font-size: 12px; line-height: 1.6 }
+.film-footer a { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; color: var(--ink); text-decoration: none }
+.film-footer a:hover { text-decoration: underline; text-underline-offset: 4px }
+.film-footer a span { color: var(--muted); font-size: 11px }
+.film-footer a:focus-visible { outline: 2px solid var(--ink); outline-offset: 5px; border-radius: 2px }
+@media (min-width: 801px) and (max-width: 1100px) {
+  .main-nav { gap: 0; margin-left: 0 }
+  .main-nav a { padding-inline: 6px; font-size: 11px }
+  .header-actions .button { padding-inline: 10px }
+}
+@media (max-width: 800px) {
+  .product-film { padding-block: 16px 52px }
+  .film-heading { align-items: flex-start; gap: 12px; flex-direction: column; margin-bottom: 18px }
+  .film-heading p { margin-top: 10px }
+  .film-player { border-radius: 10px }
+  .film-footer { align-items: flex-start; flex-direction: column; gap: 8px }
+}

@@ -116,3 +116,13 @@ where p.user_id=u.id
 该测试通过 Auth 管理接口生成验证码和恢复令牌，全程不发送邮件。Windows 环境还会调用 `build/Test-CloudAccount.ps1`，通过 .NET Framework 4.8 使用独立 DPAPI 缓存验证真实云端登录、签名、刷新与退出。
 
 验证结果保存在 `artifacts/verification/`。线上接口测试与实际邮件投递分别记录。
+
+## 首页产品视频
+
+首页互动演示下方展示约 23 秒的 SheetMind 产品短片。播放器使用浏览器原生控制，用户点击后才加载视频，保留声音、进度拖动与全屏功能，手机端内联播放。
+
+- `public/media/sheetmind-1080p-60fps.mp4` 是 H.264 / AAC 的 1080p、60fps 网页播放版，约 7.3 MiB，已开启 MP4 faststart。
+- `public/media/SheetMind-4K-60fps.mp4` 保留用户提供的 4K、60fps 原片，通过播放器下方入口打开。
+- `public/media/sheetmind-film-poster.jpg` 是从原片截取的封面。
+
+`npm test` 包含视频资源与延迟加载配置的静态回归。启动生产预览后，运行 `python web/tests/test_site_video.py`，验证五种屏幕宽度的布局、封面、实际播放、拖动、重播和原片分段请求。通过环境变量 `SHEETMIND_VIDEO_TEST_URL` 可验证线上部署。
