@@ -16,11 +16,30 @@ export function summarizeStorage(rows: Row[]) {
 
 export function parseUsageMeter(payload: any) {
   const attributes = payload?.data?.attributes ?? payload?.attributes ?? payload?.data ?? payload ?? {}
-  const quantity = Number(attributes.quantity ?? attributes.value) || 0
-  const parts = Array.isArray(attributes.breakdown) ? attributes.breakdown : attributes.breakdown && typeof attributes.breakdown === 'object' ? Object.entries(attributes.breakdown).map(([name, value]) => ({ name, quantity: value })) : []
-  const breakdown = parts.map((item: any) => ({ name: String(item?.name ?? item?.id ?? 'other'), bytes: Number(item?.quantity ?? item?.value ?? item?.bytes) || 0 })).filter((item: any) => item.bytes > 0)
-  const find = (pattern: RegExp) => breakdown.filter((item: any) => pattern.test(item.name.toLowerCase())).reduce((sum: number, item: any) => sum + item.bytes, 0)
-  return { bytes: quantity, cached_bytes: find(/(^|[^un])cache/), uncached_bytes: find(/uncache|origin/), breakdown, start_at: attributes.start_at ?? null, end_at: attributes.end_at ?? null }
+  const summary = attributes.summary && typeof attributes.summary === 'object' ? attributes.summary : attributes
+  const quantity = Number(summary.quantity ?? summary.value ?? attributes.quantity ?? attributes.value) || 0
+  const variants = Array.isArray(summary.variants) ? summary.variants : []
+  const rawBreakdown = Array.isArray(summary.breakdown)
+    ? summary.breakdown
+    : summary.breakdown && typeof summary.breakdown === 'object'
+      ? Object.entries(summary.breakdown).map(([key, value]) => ({ key, quantity: value }))
+      : Array.isArray(attributes.breakdown)
+        ? attributes.breakdown
+        : attributes.breakdown && typeof attributes.breakdown === 'object'
+          ? Object.entries(attributes.breakdown).map(([key, value]) => ({ key, quantity: value }))
+          : []
+  const breakdown = rawBreakdown
+    .map((item: any) => ({ name: String(item?.key ?? item?.name ?? item?.id ?? 'other'), bytes: Number(item?.quantity ?? item?.value ?? item?.bytes) || 0 }))
+    .filter((item: any) => item.bytes > 0)
+  const findVariant = (pattern: RegExp) => variants
+    .filter((item: any) => pattern.test(String(item?.variant ?? item?.name ?? '').toLowerCase()))
+    .reduce((sum: number, item: any) => sum + (Number(item?.quantity ?? item?.value ?? item?.bytes) || 0), 0)
+  const findBreakdown = (pattern: RegExp) => breakdown
+    .filter((item: any) => pattern.test(item.name.toLowerCase()))
+    .reduce((sum: number, item: any) => sum + item.bytes, 0)
+  const cached_bytes = findVariant(/(^|[^un])cache/) || findBreakdown(/(^|[^un])cache/)
+  const uncached_bytes = findVariant(/^uncached$|origin/) || findBreakdown(/uncache|origin/)
+  return { bytes: quantity, cached_bytes, uncached_bytes, breakdown, start_at: attributes.start_at ?? null, end_at: attributes.end_at ?? null }
 }
 
 export async function readUsage(admin: any, deps: { env: (name: string) => string | undefined, fetcher?: typeof fetch, now?: () => number }, signal: AbortSignal) {

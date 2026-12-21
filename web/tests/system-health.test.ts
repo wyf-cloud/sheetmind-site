@@ -102,6 +102,19 @@ Deno.test('usage meter parses totals and cached variants', () => {
   assert(usage.bytes === 700 && usage.cached_bytes === 200 && usage.uncached_bytes === 500)
 })
 
+Deno.test('usage meter parses the official Supabase summary and variants shape', () => {
+  const usage = parseUsageMeter({ data: { attributes: {
+    start_at: '2026-12-01T00:00:00Z', end_at: '2026-12-21T06:00:00Z',
+    summary: {
+      quantity: 700,
+      breakdown: [{ key: 'storage', quantity: 700 }],
+      variants: [{ variant: 'cached', quantity: 200 }, { variant: 'uncached', quantity: 500 }],
+    },
+  } } })
+  assert(usage.bytes === 700 && usage.cached_bytes === 200 && usage.uncached_bytes === 500)
+  assert(usage.breakdown[0].name === 'storage' && usage.start_at === '2026-12-01T00:00:00Z')
+})
+
 Deno.test('usage reader combines Storage objects with platform egress meter', async () => {
   const admin = { rpc: () => ({ abortSignal: async () => ({ data: [{ bucket_id: 'packages', bytes: 1024, objects: 1 }], error: null }) }) }
   const result = await readUsage(admin, {
@@ -111,7 +124,7 @@ Deno.test('usage reader combines Storage objects with platform egress meter', as
       assert(String(input).includes('/organizations/fixture-org/usage/meters/egress'))
       assert(String(input).includes('project_refs=fixture-project'))
       assert((init?.headers as Record<string, string>).Authorization === 'Bearer fixture-token')
-      return Response.json({ data: { attributes: { quantity: 4096, breakdown: [{ name: 'cached', quantity: 1024 }, { name: 'uncached', quantity: 3072 }] } } })
+      return Response.json({ data: { attributes: { summary: { quantity: 4096, breakdown: [{ key: 'storage', quantity: 4096 }], variants: [{ variant: 'cached', quantity: 1024 }, { variant: 'uncached', quantity: 3072 }] } } } })
     },
   }, new AbortController().signal)
   assert(result.storage.bytes === 1024 && result.storage.objects === 1 && result.egress.bytes === 4096 && result.egress.cached_bytes === 1024 && result.egress.uncached_bytes === 3072)

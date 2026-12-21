@@ -33,7 +33,49 @@ export function bindReleases(callFunction,getUsers) {
  let busy=false
  async function run(action){if(busy)return;busy=true;dialog.querySelectorAll('button').forEach(b=>b.disabled=true);try{await action()}catch(e){message(`操作未完成。${e.message}`)}finally{busy=false;dialog.querySelectorAll('button').forEach(b=>b.disabled=false)}}
  function tab(name){dialog.querySelectorAll('[data-panel]').forEach(p=>p.hidden=p.dataset.panel!==name);dialog.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===name)));message('')}
- async function list(){const {releases}=await call({action:'list'});const target=$('#release-list');target.replaceChildren();if(!releases.length)target.append(el('p',{},'还没有版本。请先创建版本草稿。'));for(const r of releases){const article=el('article');article.append(el('h3',{},`v${r.version} · ${r.title}`),el('p',{},`${r.channel==='stable'?'正式版':'测试版'} · ${r.platform} · ${{draft:'草稿',published:'已发布',withdrawn:'已撤回'}[r.status]} · 灰度 ${r.rollout_percent}%`),el('p',{},r.notes));const button=el('button',{type:'button'},r.status==='draft'?'正式发布':'撤回版本');button.disabled=r.status==='withdrawn';button.onclick=()=>run(async()=>{if(!confirm(r.status==='draft'?`确认发布 v${r.version}？符合权限和灰度范围的用户将收到更新提示。`:`确认撤回 v${r.version}？新的更新检查将停止返回此版本。`))return;await call({action:r.status==='draft'?'publish':'withdraw',release_id:r.id});await list();message('版本状态已保存。')});article.append(button);target.append(article)}}
+ async function list(){
+  const {releases}=await call({action:'list'})
+  const target=$('#release-list')
+  target.replaceChildren()
+  if(!releases.length)target.append(el('p',{},'还没有版本。请先创建版本草稿。'))
+  for(const r of releases){
+   const article=el('article')
+   article.append(el('h3',{},`v${r.version} · ${r.title}`),el('p',{},`${r.channel==='stable'?'正式版':'测试版'} · ${r.platform} · ${{draft:'草稿',published:'已发布',withdrawn:'已撤回'}[r.status]} · 灰度 ${r.rollout_percent}%`),el('p',{},r.notes))
+   if(r.status==='published'){
+    const form=el('form',{'aria-label':`v${r.version} 灰度范围`})
+    const label=el('label',{},'灰度范围（%）')
+    const input=el('input',{type:'number',name:'rollout_percent',min:'0',max:'100',step:'1',required:'',value:String(r.rollout_percent)})
+    label.append(input)
+    form.append(label,el('button',{type:'submit'},'保存灰度范围'))
+    form.onsubmit=e=>{
+     e.preventDefault()
+     run(async()=>{
+      if(!form.reportValidity())return
+      const percent=Number(input.value)
+      if(!Number.isInteger(percent)||percent<0||percent>100)throw new Error('灰度范围须为 0 至 100 的整数。')
+      if(percent===r.rollout_percent){message('灰度范围未变更。');return}
+      if(!confirm(`确认将 v${r.version} 灰度范围从 ${r.rollout_percent}% 调整为 ${percent}%？后续更新检查按新范围分发，已安装版本保持不变。`))return
+      await call({action:'rollout',release_id:r.id,expected_rollout_percent:r.rollout_percent,rollout_percent:percent})
+      await list()
+      message(`v${r.version} 灰度范围已保存为 ${percent}%。`)
+     })
+    }
+    article.append(form,el('p',{},'0% 暂停向新检查返回此版本。调整范围保留原安装包、版本号和账号更新权限。'))
+   }
+   if(r.status!=='withdrawn'){
+    const button=el('button',{type:'button'},r.status==='draft'?'正式发布':'撤回版本')
+    button.onclick=()=>run(async()=>{
+     if(!confirm(r.status==='draft'?`确认发布 v${r.version}？符合权限和灰度范围的用户将收到更新提示。`:`确认撤回 v${r.version}？新的更新检查将停止返回此版本。`))return
+     await call({action:r.status==='draft'?'publish':'withdraw',release_id:r.id})
+     await list()
+     message('版本状态已保存。')
+    })
+    article.append(button)
+   }
+   target.append(article)
+  }
+ }
+
  launch.onclick=()=>{dialog.showModal();$('#releases-title').focus();run(async()=>{tab('releases');await list()})}
  $('[data-close]').onclick=()=>dialog.close()
  dialog.querySelectorAll('[data-tab]').forEach(button=>button.onclick=()=>run(async()=>{tab(button.dataset.tab);if(button.dataset.tab==='releases')await list();if(button.dataset.tab==='permission'){const select=$('[name="user_id"]');select.replaceChildren(el('option',{value:''},'请选择用户'));for(const u of getUsers())select.append(el('option',{value:u.id},u.email))}if(button.dataset.tab==='stats'){const data=await call({action:'stats'});const target=$('#release-stats');target.replaceChildren();for(const [k,v] of Object.entries(data.counts))target.append(el('p',{},`${{available:'发现更新',downloaded:'下载完成',installed:'安装成功',failed:'更新失败'}[k]||k} ${v}`));for(const [v,count] of Object.entries(data.versions))target.append(el('p',{},`v${v} · ${count} 位最近上报用户`));target.append(el('p',{},`统计事件 ${data.sample_size} 条`))}}))
