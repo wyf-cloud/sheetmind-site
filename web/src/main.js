@@ -5,6 +5,7 @@ import './redesign.css'
 import './product-film.css'
 import './account.css'
 import './admin.css'
+import { bindHealth } from './health.js'
 import './password.css'
 import { bindAdminPasswordDialog, passwordProblem } from './password.js'
 import { renderAccountStatus, renderAccountError } from './account-view.js'
@@ -526,3 +527,4 @@ function escapeHtml(value) { return String(value).replace(/[&<>"']/g, char => ({
 })()
 
 bindReleases(callFunction,()=>profiles)
+bindHealth(callFunction)

@@ -1,0 +1,35 @@
+#admin-dialog .admin-toolbar { display:grid; grid-template-columns:auto auto minmax(110px,1fr) auto; align-items:center; gap:8px }
+#admin-dialog .admin-head { grid-template-columns:1fr minmax(495px, 55%) auto }
+#admin-dialog .admin-toolbar button { padding-inline:11px }
+@media(max-width:1023px){
+  #admin-dialog .admin-toolbar { grid-area:2 / 1 / auto / -1 }
+  #admin-dialog .admin-head { grid-template-columns:1fr auto }
+}
+@media(max-width:630px){
+  #admin-dialog .admin-search-box { grid-column:1/-1; grid-row:1 }
+  #admin-dialog .admin-toolbar { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  #admin-dialog .admin-toolbar button { font-size:14px; padding:6px 2px; justify-content:center }
+  #admin-dialog #admin-refresh svg { display:none }
+}
+#health-dialog { box-sizing:border-box; width:min(760px,94vw); max-height:92dvh; padding:clamp(16px,4vw,32px); border:1px solid #cbdad1; border-radius:22px; color:#173e32; background:#fff; box-shadow:0 20px 90px #0e281f42; font:15px/1.5 'Manrope','Microsoft YaHei',sans-serif; overflow:auto }
+#health-dialog::backdrop { background:#102c2570; backdrop-filter:blur(4px) }
+#health-dialog :is(header,footer,.health-summary) { display:flex; align-items:center; flex-wrap:wrap; gap:10px; justify-content:space-between }
+#health-dialog footer { justify-content:flex-end }
+#health-dialog button { color:inherit; background:#fff; border:1px solid #cbdad1; border-radius:9px; padding:9px 15px; font:inherit; cursor:pointer }
+#health-dialog [data-check] { background:#163e30; color:white }
+#health-dialog button:disabled { opacity:.55; cursor:wait }
+#health-dialog :is(h2,h3,dd) { margin:0; color:inherit; font-weight:650 }
+#health-dialog h2 { font-size:24px }
+#health-dialog h3 { font-size:17px; margin-bottom:8px }
+#health-dialog :is(dt,p,small) { color:#586d63; font-size:13px; font-weight:400 }
+#health-dialog p { margin:16px 0 }
+#health-dialog .health-summary { padding:14px; background:#e2f5e9; border-radius:10px }
+#health-dialog .attention { color:#8e3a13; background:#fff0dd }
+#health-dialog dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:16px; margin:22px 0 }
+#health-dialog dd { font-size:16px; margin-top:4px }
+#health-dialog .health-history { max-height:26dvh; overflow:auto; border-block:1px solid #dce6df }
+#health-dialog table { border-collapse:collapse; width:100%; font-size:14px; font-variant-numeric:tabular-nums }
+#health-dialog :is(th,td) { text-align:left; padding:8px 3px; border-bottom:1px solid #edf2ee }
+#health-dialog th { position:sticky; top:0; background:#f4f8f5 }
+@media(max-width:440px){ #health-dialog table { font-size:12px } #health-dialog dl { grid-template-columns:1fr 1fr; gap:12px 6px } #health-dialog dd { font-size:14px } }
+@media(max-width:480px){ #health-dialog h3 small { display:block; margin-top:3px } }

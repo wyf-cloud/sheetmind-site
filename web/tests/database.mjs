@@ -17,6 +17,22 @@ await db.exec(sql);
 let backfill=await db.query(`SELECT email FROM public.account_profiles WHERE user_id='33333333-3333-3333-3333-333333333333'`);
 check('migration backfills users registered before deployment',backfill.rows[0]?.email==='other@example.test');
 await db.exec(sql); check('migration can be applied repeatedly',true);
+const health = 'public.system_health_checks';
+for (const role of ['anon','authenticated','service_role']) {
+ const {rows} = await db.query(`SELECT privilege, has_table_privilege('${role}', '${health}', privilege) AS allowed
+  FROM unnest(array['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) AS privilege`);
+ check(`${role} health privileges`,rows.every(r=>r.allowed===(role==='service_role' && ['SELECT','INSERT'].includes(r.privilege))));
+}
+check('health RLS enabled',(await db.query(`SELECT relrowsecurity FROM pg_class WHERE oid='${health}'::regclass`)).rows[0].relrowsecurity);
+const insertHealth=`INSERT INTO ${health}(source,run_key,checked_at,profiles_ok,sessions_ok,releases_ok,duration_ms) VALUES`;
+await db.exec(`SET ROLE service_role; ${insertHealth} ('schedule','expired',now()-interval '31 days',true,true,true,12),
+ ('schedule','fresh',now()-interval '29 days',true,true,true,30), ('manual',null,now(),true,false,true,8);`);
+const samples=(await db.query(`SELECT run_key,ok FROM ${health} ORDER BY checked_at`)).rows;
+check('health retention and computed status',samples.length===2 && samples[0].run_key==='fresh' && samples[0].ok===true && samples[1].ok===false);
+let duplicate=false;
+try { await db.exec(`${insertHealth} ('schedule','fresh',now(),true,true,true,1)`); } catch(e) { duplicate=e.code==='23505'; }
+check('health run keys are unique',duplicate);
+await db.exec('RESET ROLE');
 const signerColumn=await db.query(`SELECT is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='software_releases' AND column_name='signer_thumbprint'`);
 check('software releases allow unsigned packages with optional signer metadata',signerColumn.rows[0]?.is_nullable==='YES');
 for (const table of ['software_releases','software_update_permissions','software_update_events']) {

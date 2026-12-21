@@ -11,3 +11,7 @@ content_path = "./supabase/templates/recovery.html"
 
 [functions.software-updates]
 verify_jwt = false
+
+# Admin JWTs are checked through Auth; CI identities are checked against GitHub JWKS.
+[functions.system-health]
+verify_jwt = false

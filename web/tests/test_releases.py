@@ -17,7 +17,10 @@ def check(name,ok):checks.append({'name':name,'ok':bool(ok)});assert ok,name
 try:
  with sync_playwright() as pw:
   browser=pw.chromium.launch(headless=True,executable_path=shutil.which('google-chrome') or r'C:\Program Files\Google\Chrome\Application\chrome.exe')
-  for width in [1440,390]:
+  for width in [1440,900,390]:
+   def sample(source, hours, ok=True):
+    return dict(source=source,checked_at=time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime(time.time()-3600*hours)),profiles_ok=True,sessions_ok=ok,releases_ok=True,stable_version='0.2.1',duration_ms=46,ok=ok)
+   records=[sample('push',9)];health_calls=[];offline=False
    calls=[];errors=[];releases=[];permission=None
    context=browser.new_context(viewport={'width':width,'height':960})
    page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.on('dialog',lambda d:d.accept())
@@ -30,6 +33,12 @@ try:
     if '/auth/v1/user' in url:return fulfill(route,user)
     if '/functions/v1/account-status' in url:return fulfill(route,{'active':True,'is_admin':True,'email':user['email'],'expires_at':None})
     if '/functions/v1/admin-users' in url:return fulfill(route,{'users':[{'id':UID,'email':'person@example.test','active':True,'is_admin':False,'expires_at':'2027-12-31T00:00:00Z','created_at':'2026-12-01T00:00:00Z'}]})
+    if '/functions/v1/system-health' in url:
+     action=req.post_data_json['action'];health_calls.append(action)
+     if offline:return fulfill(route,{'error':'health_unavailable'},503)
+     if action=='check':
+      records.insert(0,sample('manual',0));return fulfill(route,{'check':records[0]})
+     return fulfill(route,{'checks':records})
     if '/functions/v1/software-updates' in url:
      data=req.post_data_json;calls.append(data);a=data['action']
      if a=='list':return fulfill(route,{'releases':releases})
@@ -42,7 +51,22 @@ try:
     if '/storage/v1/object/upload/sign/' in url:return fulfill(route,{'Key':'software-updates/packages/0.2.0/test.msi'})
     return fulfill(route,{})
    page.route('https://fixture.supabase.test/**',intercept)
-   page.goto(BASE,wait_until='domcontentloaded');page.locator('[data-open-auth="login"]').first.evaluate('(e)=>e.click()');page.locator('#auth-email').fill('admin@example.test');page.locator('#auth-password').fill('Password123!');page.locator('#auth-submit').click();page.locator('#account-dialog').wait_for(state='visible');page.locator('#open-admin').click();page.locator('#admin-rows tr').first.wait_for();page.locator('#open-releases').click()
+   page.goto(BASE,wait_until='domcontentloaded');page.locator('[data-open-auth="login"]').first.evaluate('(e)=>e.click()');page.locator('#auth-email').fill('admin@example.test');page.locator('#auth-password').fill('Password123!');page.locator('#auth-submit').click();page.locator('#account-dialog').wait_for(state='visible');page.locator('#open-admin').click();page.locator('#admin-rows tr').first.wait_for()
+   check(f'{width} admin toolbar fits',page.locator('.admin-toolbar').evaluate('(e)=>e.scrollWidth<=e.clientWidth+1 && e.getBoundingClientRect().right<=innerWidth'))
+   page.wait_for_timeout(650)
+   page.screenshot(path=str(OUT/f'admin-health-{width}.png'))
+   page.locator('#open-health').click();panel=page.locator('#health-dialog')
+   panel.get_by_text('定时检查已超时',exact=True).wait_for();check(f'{width} detects missed first schedule',True)
+   records[:]=[sample('schedule',1,False),sample('schedule',7)]
+   panel.locator('[data-refresh]').click();panel.get_by_text('最近检查异常',exact=True).wait_for()
+   panel.locator('[data-check]').click();panel.get_by_text('上次定时检查异常',exact=True).wait_for()
+   check(f'{width} manual success preserves timed failure',health_calls==['history','history','check','history'] and panel.locator('tbody tr').count()==3 and '50.0%' in panel.inner_text())
+   records.insert(0,sample('schedule',0));panel.locator('[data-refresh]').click();panel.get_by_text('检查正常',exact=True).wait_for()
+   check(f'{width} monitor fits',panel.evaluate('(e)=>e.scrollWidth<=e.clientWidth+1 && e.getBoundingClientRect().right<=innerWidth') and 'v0.2.1' in panel.inner_text())
+   page.screenshot(path=str(OUT/f'health-{width}.png'))
+   offline=True;panel.locator('[data-refresh]').click();panel.get_by_text('暂时无法确认',exact=False).wait_for()
+   check(f'{width} data hidden on failed refresh',not panel.locator('section').is_visible())
+   panel.locator('[data-close]').click();panel.wait_for(state='hidden');page.locator('#open-releases').click()
    dialog=page.locator('#releases-dialog');dialog.wait_for();page.get_by_text('还没有版本。请先创建版本草稿。',exact=True).wait_for()
    check(f'{width} empty state',True)
    page.locator('[data-tab="editor"]').click();form=page.locator('#release-form')
