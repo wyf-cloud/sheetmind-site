@@ -69,7 +69,7 @@ export function createSoftwareUpdatesHandler(deps: Dependencies) {
      const r=input.release
      if(!r||typeof r!=='object')return json({error:'invalid_request'},400)
      const code=versionCode(r.version);versionCode(r.min_version||'0.0.0')
-     if(!['stable','beta'].includes(r.channel)||!['all','excel','wps'].includes(r.platform)||typeof r.title!=='string'||r.title.length<1||r.title.length>120||typeof r.notes!=='string'||r.notes.length>20000||!/^packages\/[A-Za-z0-9._/-]+\.msi$/.test(r.storage_path)||r.storage_path.includes('..')||!/^[a-f0-9]{64}$/.test(r.sha256)||!/^[A-F0-9]{40}$/.test(r.signer_thumbprint)||!/^[a-f0-9]{40}$/.test(r.source_commit)||!Number.isSafeInteger(r.size_bytes)||r.size_bytes<1||r.size_bytes>52428800||!Number.isInteger(r.rollout_percent)||r.rollout_percent<0||r.rollout_percent>100||typeof r.mandatory!=='boolean')return json({error:'invalid_release'},400)
+     if(!['stable','beta'].includes(r.channel)||!['all','excel','wps'].includes(r.platform)||typeof r.title!=='string'||r.title.length<1||r.title.length>120||typeof r.notes!=='string'||r.notes.length>20000||!/^packages\/[A-Za-z0-9._/-]+\.msi$/.test(r.storage_path)||r.storage_path.includes('..')||!/^[a-f0-9]{64}$/.test(r.sha256)||(r.signer_thumbprint!==null&&r.signer_thumbprint!==undefined&&!/^[A-F0-9]{40}$/.test(r.signer_thumbprint))||!/^[a-f0-9]{40}$/.test(r.source_commit)||!Number.isSafeInteger(r.size_bytes)||r.size_bytes<1||r.size_bytes>52428800||!Number.isInteger(r.rollout_percent)||r.rollout_percent<0||r.rollout_percent>100||typeof r.mandatory!=='boolean')return json({error:'invalid_release'},400)
      const row={version:r.version,version_code:code,channel:r.channel,platform:r.platform,title:r.title,notes:r.notes,storage_path:r.storage_path,sha256:r.sha256,size_bytes:r.size_bytes,signer_thumbprint:r.signer_thumbprint,source_commit:r.source_commit,min_version:r.min_version||'0.0.0',mandatory:r.mandatory,rollout_percent:r.rollout_percent,status:'draft'}
      // Published metadata is immutable. Withdraw then publish a new version to replace a package.
      const query=uuid(r.id)?admin.from('software_releases').update(row).eq('id',r.id).eq('status','draft'):admin.from('software_releases').insert(row)
@@ -112,7 +112,7 @@ export function createSoftwareUpdatesHandler(deps: Dependencies) {
    const r=releases?.find((r:any)=>(r.platform==='all'||r.platform===input.platform)&&(r.channel==='stable'||input.channel==='beta'&&(profile.is_admin||permission?.allow_beta))&&bucket<r.rollout_percent&&code>=versionCode(r.min_version))
    if(!r)return json({update_available:false})
    const allowed=canUpdate(profile,permission,r,input.current_version,now)
-   if(input.action==='check')return json({update_available:true,can_update:allowed,reason:allowed?'allowed':'update_permission_required',release:publicRelease(r)})
+   if(input.action==='check'){const visible=allowed||input.include_unavailable===true;return json({update_available:visible,can_update:allowed,reason:allowed?'allowed':'update_permission_required',...(visible?{release:publicRelease(r)}:{})})}
    if(!allowed)return json({error:'update_permission_required'},403)
    if(r.id!==input.release_id)return json({error:'release_changed'},409)
    const {data,error:downloadError}=await admin.storage.from('software-updates').createSignedUrl(r.storage_path,120)

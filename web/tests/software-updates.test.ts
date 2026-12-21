@@ -3,7 +3,7 @@ import type {Dependencies} from '../supabase/functions/_shared/dependencies.ts'
 const assert=(v:unknown)=>{if(!v)throw new Error('assertion failed')}
 const user='11111111-1111-1111-1111-111111111111',id='22222222-2222-2222-2222-222222222222',now=Date.parse('2030-01-01')
 const profile={active:true,is_admin:false,email_confirmed_at:'2029-01-01',registration_completed:true,expires_at:'2031-01-01'}
-const release={id,version:'0.2.0',version_code:versionCode('0.2.0'),min_version:'0.0.0',platform:'all',channel:'stable',rollout_percent:100,status:'published',storage_path:'packages/0.2.0/test.msi',size_bytes:10,sha256:'a'.repeat(64),signer_thumbprint:'A'.repeat(40),source_commit:'b'.repeat(40)}
+const release={id,version:'0.2.0',version_code:versionCode('0.2.0'),min_version:'0.0.0',platform:'all',channel:'stable',rollout_percent:100,status:'published',notes:'Fixture release notes',storage_path:'packages/0.2.0/test.msi',size_bytes:10,sha256:'a'.repeat(64),signer_thumbprint:'A'.repeat(40),source_commit:'b'.repeat(40)}
 for(const v of ['1.2.3.4','01.2.3','256.0.0','0.256.0','1.0.65536','-1.0.0','x','1.0.0-beta'])Deno.test('reject invalid version '+v,()=>{let threw=false;try{versionCode(v)}catch{threw=true}assert(threw)})
 Deno.test('versions use numeric ordering and MSI bounds',()=>{assert(versionCode('1.10.0')>versionCode('1.9.99'));assert(versionCode('255.255.65535')===4294967295)})
 const rules:[string,any,any,any,boolean][]=[
@@ -48,10 +48,12 @@ Deno.test('rollout zero excluded',async()=>{const r=await fixture({release:{roll
 Deno.test('wrong platform excluded',async()=>{const r=await fixture({release:{platform:'wps'}}).send(check);assert(!(await r.json()).update_available)})
 Deno.test('minimum supported version enforced',async()=>{const r=await fixture({release:{min_version:'0.1.1'}}).send(check);assert(!(await r.json()).update_available)})
 Deno.test('beta excluded from stable checks',async()=>{const r=await fixture({release:{channel:'beta'}}).send(check);assert(!(await r.json()).update_available)})
-Deno.test('denied user can see notes without download authorization',async()=>{const j=await(await fixture({permission:{enabled:false}}).send(check)).json();assert(j.update_available&&!j.can_update)})
+Deno.test('unauthorized legacy automatic checks do not advertise a release',async()=>{const j=await(await fixture({permission:{enabled:false}}).send(check)).json();assert(!j.update_available&&!j.can_update&&!('release' in j))})
+Deno.test('manual check can show notes without download authorization',async()=>{const j=await(await fixture({permission:{enabled:false}}).send({...check,include_unavailable:true})).json();assert(j.update_available&&!j.can_update&&j.release?.notes!==undefined)})
 Deno.test('download authorization rechecked',async()=>{const f=fixture({permission:{enabled:false}});assert((await f.send({...check,action:'download',release_id:id})).status===403);assert(!f.calls.some(c=>c.includes('/storage/')))})
 Deno.test('stale download id rejected',async()=>{assert((await fixture().send({...check,action:'download',release_id:user})).status===409)})
 Deno.test('authorized user receives short-lived storage URL',async()=>{const r=await fixture().send({...check,action:'download',release_id:id});const j=await r.json();assert(r.status===200&&j.expires_in===120&&j.url.startsWith('https://fixture.supabase.test/'))})
+Deno.test('unsigned release is advertised with size and hash metadata',async()=>{const j=await(await fixture({release:{signer_thumbprint:null}}).send(check)).json();assert(j.update_available&&j.release.signer_thumbprint===null&&j.release.sha256==='a'.repeat(64)&&j.release.size_bytes===10)})
 for(const action of ['list','stats','save','publish','withdraw','upload','permission'])Deno.test('ordinary user denied admin '+action,async()=>{assert((await fixture().send({action})).status===403)})
 Deno.test('admin lists releases',async()=>assert((await fixture({admin:true}).send({action:'list'})).status===200))
 Deno.test('database failure fails closed',async()=>assert((await fixture({dbError:true}).send(check)).status===503))
@@ -69,4 +71,5 @@ Deno.test('publish draft with existing package',async()=>assert((await fixture({
 Deno.test('republishing immutable version denied',async()=>assert((await fixture({admin:true}).send({action:'publish',release_id:id})).status===409))
 Deno.test('administrator withdraws published version',async()=>assert((await fixture({admin:true}).send({action:'withdraw',release_id:id})).status===200))
 Deno.test('administrator validates draft fields',async()=>assert((await fixture({admin:true}).send({action:'save',release:{}})).status===400))
+Deno.test('administrator can save unsigned release metadata',async()=>{const r=await fixture({admin:true}).send({action:'save',release:{version:'0.2.1',channel:'stable',platform:'all',title:'SheetMind v0.2.1',notes:'Release',storage_path:'packages/0.2.1/release.msi',sha256:'a'.repeat(64),size_bytes:10,signer_thumbprint:null,source_commit:'b'.repeat(40),min_version:'0.0.0',mandatory:false,rollout_percent:100}});assert(r.status===200)})
 Deno.test('administrator rejects expired update grant',async()=>assert((await fixture({admin:true}).send({action:'permission',user_id:user,enabled:true,permanent:false,allow_beta:false,allow_major:true,expires_at:'2029-01-01'})).status===400))

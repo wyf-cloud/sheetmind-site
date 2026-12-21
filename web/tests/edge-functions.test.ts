@@ -4,6 +4,7 @@ import type { Dependencies } from '../supabase/functions/_shared/dependencies.ts
 
 const USER = '11111111-1111-1111-1111-111111111111'
 const TARGET = '22222222-2222-2222-2222-222222222222'
+const SESSION = '77777777-7777-4777-8777-777777777777'
 const NOW = Date.parse('2030-01-01T00:00:00Z')
 const keyPair = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify'])
 const privateDer = new Uint8Array(await crypto.subtle.exportKey('pkcs8', keyPair.privateKey))
@@ -11,8 +12,9 @@ const privatePem = '-----BEGIN PRIVATE KEY-----\n' + btoa(String.fromCharCode(..
 function assert(ok: unknown, message = 'assertion failed'): asserts ok { if (!ok) throw new Error(message) }
 function response(body: unknown, status = 200, headers: HeadersInit = {}) { return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } }) }
 function decode(value: string) { return Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), char => char.charCodeAt(0)) }
-function fixture(options: { admin?: boolean, confirmed?: boolean, expired?: boolean, suspended?: boolean, authError?: boolean, rpcError?: string, missing?: boolean, noKey?: boolean, total?: number, pending?: boolean, targetAdmin?: boolean, targetMissing?: boolean, deleteError?: boolean, incomplete?: boolean, unconfirmedTarget?: boolean, resetError?: boolean, auditError?: boolean } = {}) {
+function fixture(options: { admin?: boolean, confirmed?: boolean, expired?: boolean, suspended?: boolean, authError?: boolean, rpcError?: string, missing?: boolean, noKey?: boolean, total?: number, pending?: boolean, targetAdmin?: boolean, targetMissing?: boolean, deleteError?: boolean, incomplete?: boolean, unconfirmedTarget?: boolean, resetError?: boolean, auditError?: boolean, sessionMismatch?: boolean, sessionRpcError?: boolean, currentSessionId?: string } = {}) {
   const calls: { path: string, body: Record<string, unknown>, headers: Headers }[] = []
+  let currentSessionId = options.currentSessionId ?? SESSION
   const env: Record<string, string> = { SUPABASE_URL: 'https://fixture.supabase.test', SUPABASE_ANON_KEY: 'fixture-anon', SUPABASE_SERVICE_ROLE_KEY: 'fixture-service', ENTITLEMENT_PRIVATE_KEY: options.noKey ? '' : privatePem }
   const deps: Dependencies = {
     env: name => env[name], now: () => NOW,
@@ -24,6 +26,15 @@ function fixture(options: { admin?: boolean, confirmed?: boolean, expired?: bool
       if (url.pathname.endsWith('/rpc/account_entitlement')) {
         if (options.rpcError) return response({ message: options.rpcError }, 500)
         return response(options.missing ? [] : [{ active: !options.suspended, expires_at: options.expired ? '2029-12-31T23:59:59Z' : options.pending || options.admin ? null : '2030-02-01T00:00:00Z', is_admin: Boolean(options.admin), reason: options.suspended ? 'suspended' : options.expired ? 'expired' : 'active' }])
+      }
+      if (url.pathname.endsWith('/rpc/claim_account_session')) {
+        if (options.sessionRpcError) return response({ message: 'session store unavailable' }, 500)
+        currentSessionId = String(body.p_session)
+        return response(true)
+      }
+      if (url.pathname.endsWith('/rpc/is_current_account_session')) {
+        if (options.sessionRpcError) return response({ message: 'session store unavailable' }, 500)
+        return response(!options.sessionMismatch && body.p_session === currentSessionId)
       }
       if (url.pathname.endsWith('/rpc/admin_update_entitlement')) return options.rpcError ? response({ message: options.rpcError }, 400) : response(null)
       if (url.pathname.endsWith('/account_profiles') && url.searchParams.get('select') === 'is_admin') return response(url.searchParams.get('user_id') === 'eq.' + TARGET ? options.targetMissing ? null : { is_admin: Boolean(options.targetAdmin) } : { is_admin: Boolean(options.admin) })
@@ -48,13 +59,42 @@ function fixture(options: { admin?: boolean, confirmed?: boolean, expired?: bool
 function request(body: unknown = {}, auth = true, method = 'POST') { return new Request('https://fixture.supabase.test/functions/v1/test', { method, headers: auth ? { Authorization: 'Bearer fixture-user-token', 'Content-Type': 'application/json' } : {}, body: method === 'POST' ? JSON.stringify(body) : undefined }) }
 
 Deno.test('account status signs a 72-hour RS256 credential bound to the confirmed caller', async () => {
-  const { deps, calls } = fixture(), result = await createAccountStatusHandler(deps)(request()), body = await result.json()
+  const { deps, calls } = fixture(), result = await createAccountStatusHandler(deps)(request({ claim_session: true })), body = await result.json()
   assert(result.status === 200)
   const parts = body.offline_token.split('.'), claims = JSON.parse(new TextDecoder().decode(decode(parts[1])))
   assert(claims.sub === USER && claims.active === true && claims.exp - claims.iat === 72 * 3600)
   assert(claims.iss === 'sheetmind' && claims.aud === 'sheetmind-plugin')
   assert(await crypto.subtle.verify('RSASSA-PKCS1-v1_5', keyPair.publicKey, decode(parts[2]), new TextEncoder().encode(parts[0] + '.' + parts[1])))
   assert(calls[1].body.p_user === USER)
+  assert(body.session_id && calls[2].path.endsWith('/rpc/claim_account_session') && calls[2].body.p_user === USER && calls[2].body.p_session === body.session_id)
+})
+
+Deno.test('legacy callers retain account status during staged rollout', async () => {
+  const { deps, calls } = fixture()
+  const result = await createAccountStatusHandler(deps)(request())
+  const body = await result.json()
+  const claims = JSON.parse(new TextDecoder().decode(decode(body.offline_token.split('.')[1])))
+  assert(result.status === 200 && body.active === true && body.reason === 'active' && body.session_id === null && claims.active === true)
+  assert(!calls.some(call => call.path.endsWith('/rpc/is_current_account_session') || call.path.endsWith('/rpc/claim_account_session')))
+})
+Deno.test('account status accepts only the current session during refresh', async () => {
+  const { deps, calls } = fixture({ currentSessionId: SESSION })
+  const result = await createAccountStatusHandler(deps)(request({ session_id: SESSION }))
+  const body = await result.json()
+  assert(result.status === 200 && body.active === true && body.session_id === SESSION)
+  assert(calls[2].path.endsWith('/rpc/is_current_account_session') && calls[2].body.p_user === USER && calls[2].body.p_session === SESSION)
+})
+Deno.test('account status marks a replaced session inactive and signs the inactive grant', async () => {
+  const { deps } = fixture({ sessionMismatch: true })
+  const result = await createAccountStatusHandler(deps)(request({ session_id: SESSION }))
+  const body = await result.json()
+  const claims = JSON.parse(new TextDecoder().decode(decode(body.offline_token.split('.')[1])))
+  assert(result.status === 200 && body.active === false && body.reason === 'session_replaced' && body.session_id === null && claims.active === false)
+})
+Deno.test('account status fails closed when session storage is unavailable', async () => {
+  const { deps } = fixture({ sessionRpcError: true })
+  const result = await createAccountStatusHandler(deps)(request({ claim_session: true }))
+  assert(result.status === 503 && (await result.json()).error === 'account_session_failed')
 })
 for (const [name, options, status, error] of [
   ['invalid user token', { authError: true }, 401, 'not_authenticated'],

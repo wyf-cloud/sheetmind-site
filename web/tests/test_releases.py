@@ -9,7 +9,7 @@ UID='11111111-1111-4111-8111-111111111111'
 RID='22222222-2222-4222-8222-222222222222'
 def encode(v):return base64.urlsafe_b64encode(json.dumps(v).encode()).decode().rstrip('=')
 TOKEN=encode({'alg':'none'})+'.'+encode({'sub':UID,'exp':int(time.time())+3600,'role':'authenticated'})+'.fixture'
-user={'id':UID,'email':'admin@example.test','email_confirmed_at':'2026-01-01T00:00:00Z','app_metadata':{'provider':'email'},'user_metadata':{}}
+user={'id':UID,'email':'admin@example.test','aud':'authenticated','role':'authenticated','email_confirmed_at':'2026-01-01T00:00:00Z','confirmed_at':'2026-01-01T00:00:00Z','app_metadata':{'provider':'email'},'user_metadata':{}}
 session={'access_token':TOKEN,'refresh_token':'refresh-fixture','expires_in':3600,'expires_at':int(time.time())+3600,'token_type':'bearer','user':user}
 server=subprocess.Popen([sys.executable,'-m','http.server','4178','--bind','127.0.0.1','--directory',str(ROOT/'artifacts/update-web-ui')],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
 checks=[]
@@ -46,11 +46,11 @@ try:
    dialog=page.locator('#releases-dialog');dialog.wait_for();page.get_by_text('还没有版本。请先创建版本草稿。',exact=True).wait_for()
    check(f'{width} empty state',True)
    page.locator('[data-tab="editor"]').click();form=page.locator('#release-form')
-   form.locator('[name="version"]').fill('0.2.0');form.locator('[name="title"]').fill('表格 AI 助手 0.2.0');form.locator('[name="source_commit"]').fill('b'*40);form.locator('[name="signer_thumbprint"]').fill('A'*40);form.locator('[name="notes"]').fill('新增版本提醒与权限管理。');page.locator('#release-package').set_input_files({'name':'test.msi','mimeType':'application/octet-stream','buffer':b'fixture-package'})
+   form.locator('[name="version"]').fill('0.2.0');form.locator('[name="title"]').fill('表格 AI 助手 0.2.0');form.locator('[name="source_commit"]').fill('b'*40);form.locator('[name="signer_thumbprint"]').fill('');form.locator('[name="notes"]').fill('新增版本提醒与权限管理。');page.locator('#release-package').set_input_files({'name':'test.msi','mimeType':'application/octet-stream','buffer':b'fixture-package'})
    dialog.evaluate('(e)=>e.scrollTop=0');page.screenshot(path=str(OUT/f'releases-editor-{width}.png'))
    check(f'{width} dialog fits viewport',dialog.evaluate('(e)=>e.getBoundingClientRect().left>=0 && e.getBoundingClientRect().right<=innerWidth+1'))
    form.locator('button[type="submit"]').click();page.get_by_text('草稿已保存。确认内容后点击正式发布。',exact=True).wait_for()
-   check(f'{width} upload creates draft with checksum',any(c['action']=='save' and len(c['release']['sha256'])==64 for c in calls))
+   check(f'{width} upload creates draft with checksum',any(c['action']=='save' and len(c['release']['sha256'])==64 and c['release']['signer_thumbprint'] is None for c in calls))
    page.get_by_role('button',name='正式发布',exact=True).click();page.get_by_text('版本状态已保存。',exact=True).wait_for();check(f'{width} publish action',releases[0]['status']=='published')
    dialog.evaluate('(e)=>e.scrollTop=0');page.screenshot(path=str(OUT/f'releases-list-{width}.png'))
    page.get_by_role('button',name='撤回版本',exact=True).click();page.wait_for_function("document.querySelector('#release-list').textContent.includes('已撤回')");check(f'{width} withdraw action',releases[0]['status']=='withdrawn')
@@ -62,3 +62,4 @@ try:
 finally:server.terminate();server.wait(timeout=10)
 (OUT/'releases-browser.json').write_text(json.dumps({'checks':checks,'ok':all(c['ok'] for c in checks)},ensure_ascii=False,indent=2),encoding='utf-8')
 print(json.dumps(checks,ensure_ascii=False,indent=2))
+

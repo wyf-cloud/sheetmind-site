@@ -17,6 +17,8 @@ await db.exec(sql);
 let backfill=await db.query(`SELECT email FROM public.account_profiles WHERE user_id='33333333-3333-3333-3333-333333333333'`);
 check('migration backfills users registered before deployment',backfill.rows[0]?.email==='other@example.test');
 await db.exec(sql); check('migration can be applied repeatedly',true);
+const signerColumn=await db.query(`SELECT is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='software_releases' AND column_name='signer_thumbprint'`);
+check('software releases allow unsigned packages with optional signer metadata',signerColumn.rows[0]?.is_nullable==='YES');
 for (const table of ['software_releases','software_update_permissions','software_update_events']) {
  const r=await db.query(`SELECT has_table_privilege('authenticated','public.${table}','SELECT,INSERT,UPDATE,DELETE') AS allowed`);
  check(`ordinary clients have no direct access to ${table}`,r.rows[0].allowed===false);
@@ -37,6 +39,19 @@ pending = await db.query(`SELECT count(*)::int AS n FROM public.account_profiles
 check('deleting Auth user cascades to account profile',pending.rows[0].n===0);
 
 await db.exec(`INSERT INTO auth.users(id,email) VALUES ('11111111-1111-1111-1111-111111111111','user@example.test'),('22222222-2222-2222-2222-222222222222','admin@example.test'),('33333333-3333-3333-3333-333333333333','other@example.test') ON CONFLICT(id) DO NOTHING; UPDATE public.account_profiles SET is_admin=true WHERE user_id='22222222-2222-2222-2222-222222222222';`);
+for (const table of ['account_sessions']) {
+ const r=await db.query(`SELECT has_table_privilege('authenticated','public.${table}','SELECT,INSERT,UPDATE,DELETE') AS allowed`);
+ check(`ordinary clients have no direct access to ${table}`,r.rows[0].allowed===false);
+ const role=await db.query(`SELECT has_table_privilege('service_role','public.${table}','SELECT,INSERT,UPDATE,DELETE') AS allowed`);
+ check(`service role can administer ${table}`,role.rows[0].allowed===true);
+}
+await db.exec(`SET request.jwt.claim.role='service_role'; SELECT public.claim_account_session('11111111-1111-1111-1111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');`);
+let session=await db.query(`SELECT public.is_current_account_session('11111111-1111-1111-1111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') AS current`);
+check('claimed account session is current',session.rows[0].current===true);
+await db.exec(`SELECT public.claim_account_session('11111111-1111-1111-1111-111111111111','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');`);
+session=await db.query(`SELECT public.is_current_account_session('11111111-1111-1111-1111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') AS old_current, public.is_current_account_session('11111111-1111-1111-1111-111111111111','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb') AS new_current`);
+check('new login replaces the old account session',session.rows[0].old_current===false&&session.rows[0].new_current===true);
+await db.exec(`RESET request.jwt.claim.role;`);
 let r=await db.query(`SELECT count(*)::int AS n FROM public.account_profiles`); check('auth trigger creates default profile for every account',r.rows[0].n===3,JSON.stringify(r.rows[0]));
 await db.exec(`SET ROLE authenticated; SET request.jwt.claim.sub='11111111-1111-1111-1111-111111111111'; SET request.jwt.claim.role='authenticated';`);
 r=await db.query(`SELECT email FROM public.account_profiles ORDER BY email`); check('RLS exposes only the signed-in user profile',r.rows.length===1&&r.rows[0].email==='user@example.test',JSON.stringify(r.rows));

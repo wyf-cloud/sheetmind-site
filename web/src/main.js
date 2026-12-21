@@ -323,10 +323,10 @@ async function callFunction(name, body) {
   if (!response.ok) throw new Error(result.error || `请求失败（${response.status}）`)
   return result
 }
-async function refreshAccount() {
+async function refreshAccount({ claimSession = false } = {}) {
   const { data: { user } } = await supabase.auth.getUser(); if (!user) return
   currentUser = user; renderHeaderAccount(); $('#account-email').textContent = user.email
-  const status = await callFunction('account-status')
+  const status = await callFunction('account-status', claimSession ? { claim_session: true } : {})
   renderAccountStatus(status)
 }
 supabase?.auth.onAuthStateChange((event, session) => {
