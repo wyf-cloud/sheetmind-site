@@ -1,5 +1,6 @@
 import { createHealthHandler } from '../supabase/functions/system-health/handler.ts'
 import { workflowIdentity } from '../supabase/functions/system-health/identity.ts'
+import { parseUsageMeter, readUsage, summarizeStorage } from '../supabase/functions/system-health/usage.ts'
 import { generateKeyPair, SignJWT } from 'npm:jose@6.3.1'
 import type { Dependencies } from '../supabase/functions/_shared/dependencies.ts'
 
@@ -84,4 +85,36 @@ for(const mode of ['normal','duplicate','empty','account_profiles','account_sess
   assert(await res.text()===JSON.stringify(mode==='write'?{error:'health_unavailable'}:{ok}))
   assert(!f.calls.includes('GET user') && f.calls.includes('POST system_health_checks'))
   if(mode==='duplicate') assert(f.calls.includes('GET system_health_checks'))
+})
+
+Deno.test('storage usage summarizes objects by bucket', () => {
+  const usage = summarizeStorage([
+    { bucket_id: 'packages', metadata: { size: 1024 } },
+    { bucket_id: 'packages', metadata: { size: '2048' } },
+    { bucket_id: 'avatars', metadata: { size: 512 } },
+  ])
+  assert(usage.bytes === 3584 && usage.objects === 3 && usage.buckets[0].id === 'packages' && usage.buckets[0].bytes === 3072)
+})
+Deno.test('usage meter parses totals and cached variants', () => {
+  const usage = parseUsageMeter({ data: { attributes: { quantity: 700, breakdown: [
+    { name: 'cached', quantity: 200 }, { name: 'uncached', quantity: 500 }, { name: 'database', quantity: 50 },
+  ] } } })
+  assert(usage.bytes === 700 && usage.cached_bytes === 200 && usage.uncached_bytes === 500)
+})
+
+Deno.test('usage reader combines Storage objects with platform egress meter', async () => {
+  const admin = { schema: () => ({ from: () => ({ select: () => ({ range: () => ({ abortSignal: async () => ({ data: [
+    { bucket_id: 'packages', metadata: { size: 1024 } },
+  ], error: null }) }) }) }) }) }
+  const result = await readUsage(admin, {
+    env: name => ({ SHEETMIND_MANAGEMENT_TOKEN: 'fixture-token', SHEETMIND_ORG_SLUG: 'fixture-org', SHEETMIND_PROJECT_REF: 'fixture-project' } as Record<string, string>)[name],
+    now: () => Date.parse('2026-12-21T06:00:00Z'),
+    fetcher: async (input, init) => {
+      assert(String(input).includes('/organizations/fixture-org/usage/meters/egress'))
+      assert(String(input).includes('project_refs=fixture-project'))
+      assert((init?.headers as Record<string, string>).Authorization === 'Bearer fixture-token')
+      return Response.json({ data: { attributes: { quantity: 4096, breakdown: [{ name: 'cached', quantity: 1024 }, { name: 'uncached', quantity: 3072 }] } } })
+    },
+  }, new AbortController().signal)
+  assert(result.storage.bytes === 1024 && result.egress.bytes === 4096 && result.egress.cached_bytes === 1024 && result.egress.uncached_bytes === 3072)
 })

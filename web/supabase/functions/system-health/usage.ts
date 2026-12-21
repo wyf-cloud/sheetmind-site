@@ -1,0 +1,45 @@
+type Row = { bucket_id?: string | null, metadata?: { size?: number | string | null } | null }
+const pageSize = 1000
+const bytes = (value: unknown) => { const result = typeof value === 'number' ? value : Number(value); return Number.isFinite(result) && result >= 0 ? Math.round(result) : 0 }
+export function summarizeStorage(rows: Row[]) {
+  const buckets = new Map<string, { id: string, bytes: number, objects: number }>()
+  let total = 0
+  for (const row of rows) {
+    const id = row.bucket_id || '未命名 Bucket'
+    const size = bytes(row.metadata?.size)
+    total += size
+    const bucket = buckets.get(id) || { id, bytes: 0, objects: 0 }
+    bucket.bytes += size; bucket.objects += 1; buckets.set(id, bucket)
+  }
+  return { bytes: total, objects: rows.length, buckets: [...buckets.values()].sort((a, b) => b.bytes - a.bytes) }
+}
+
+export function parseUsageMeter(payload: any) {
+  const attributes = payload?.data?.attributes ?? payload?.attributes ?? payload?.data ?? payload ?? {}
+  const quantity = Number(attributes.quantity ?? attributes.value) || 0
+  const parts = Array.isArray(attributes.breakdown) ? attributes.breakdown : attributes.breakdown && typeof attributes.breakdown === 'object' ? Object.entries(attributes.breakdown).map(([name, value]) => ({ name, quantity: value })) : []
+  const breakdown = parts.map((item: any) => ({ name: String(item?.name ?? item?.id ?? 'other'), bytes: Number(item?.quantity ?? item?.value ?? item?.bytes) || 0 })).filter((item: any) => item.bytes > 0)
+  const find = (pattern: RegExp) => breakdown.filter((item: any) => pattern.test(item.name.toLowerCase())).reduce((sum: number, item: any) => sum + item.bytes, 0)
+  return { bytes: quantity, cached_bytes: find(/(^|[^un])cache/), uncached_bytes: find(/uncache|origin/), breakdown, start_at: attributes.start_at ?? null, end_at: attributes.end_at ?? null }
+}
+
+export async function readUsage(admin: any, deps: { env: (name: string) => string | undefined, fetcher?: typeof fetch, now?: () => number }, signal: AbortSignal) {
+  const rows: any[] = []
+  for (let offset = 0; ; offset += pageSize) {
+    const result = await admin.schema('storage').from('objects').select('bucket_id,metadata').range(offset, offset + pageSize - 1).abortSignal(signal)
+    if (result.error) throw result.error
+    rows.push(...(result.data || []))
+    if ((result.data || []).length < pageSize) break
+  }
+  const storage = summarizeStorage(rows)
+  const token = deps.env('SHEETMIND_MANAGEMENT_TOKEN')
+  const org = deps.env('SHEETMIND_ORG_SLUG')
+  const project = deps.env('SHEETMIND_PROJECT_REF') || deps.env('SUPABASE_URL')?.match(/^https:\/\/([^.]+)\./)?.[1]
+  if (!token || !org || !project) return { storage, egress: { configured: false, bytes: 0, cached_bytes: 0, uncached_bytes: 0, breakdown: [], start_at: null, end_at: null, error: 'management_api_not_configured' } }
+  const now = deps.now?.() ?? Date.now(); const start = new Date(now); start.setUTCDate(1); start.setUTCHours(0,0,0,0)
+  const query = new URLSearchParams({ start_at: start.toISOString(), end_at: new Date(now).toISOString(), project_refs: project })
+  const response = await (deps.fetcher || fetch)(`https://api.supabase.com/v2/organizations/${encodeURIComponent(org)}/usage/meters/egress?${query}`, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }, signal })
+  if (!response.ok) return { storage, egress: { configured: true, bytes: 0, cached_bytes: 0, uncached_bytes: 0, breakdown: [], start_at: start.toISOString(), end_at: new Date(now).toISOString(), error: 'management_api_unavailable' } }
+  return { storage, egress: { configured: true, ...parseUsageMeter(await response.json()), error: null } }
+}
+

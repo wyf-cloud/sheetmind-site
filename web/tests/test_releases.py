@@ -60,9 +60,9 @@ try:
    records[:]=[sample('schedule',1,False),sample('schedule',7)]
    panel.locator('[data-refresh]').click();panel.get_by_text('最近检查异常',exact=True).wait_for()
    panel.locator('[data-check]').click();panel.get_by_text('上次定时检查异常',exact=True).wait_for()
-   check(f'{width} manual success preserves timed failure',health_calls==['history','history','check','history'] and panel.locator('tbody tr').count()==3 and '50.0%' in panel.inner_text())
+   check(f'{width} manual success preserves timed failure',health_calls==['history','usage','history','usage','check','history','usage'] and panel.locator('tbody tr').count()==3 and '50.0%' in panel.inner_text())
    records.insert(0,sample('schedule',0));panel.locator('[data-refresh]').click();panel.get_by_text('检查正常',exact=True).wait_for()
-   check(f'{width} monitor fits',panel.evaluate('(e)=>e.scrollWidth<=e.clientWidth+1 && e.getBoundingClientRect().right<=innerWidth') and 'v0.2.1' in panel.inner_text())
+   check(f'{width} monitor fits',panel.evaluate('(e)=>e.scrollWidth<=e.clientWidth+1 && e.getBoundingClientRect().right<=innerWidth') and 'v0.2.1' in panel.inner_text() and '文件存储' in panel.inner_text() and '出网流量' in panel.inner_text())
    page.screenshot(path=str(OUT/f'health-{width}.png'))
    offline=True;panel.locator('[data-refresh]').click();panel.get_by_text('暂时无法确认',exact=False).wait_for()
    check(f'{width} data hidden on failed refresh',not panel.locator('section').is_visible())
@@ -86,4 +86,3 @@ try:
 finally:server.terminate();server.wait(timeout=10)
 (OUT/'releases-browser.json').write_text(json.dumps({'checks':checks,'ok':all(c['ok'] for c in checks)},ensure_ascii=False,indent=2),encoding='utf-8')
 print(json.dumps(checks,ensure_ascii=False,indent=2))
-
