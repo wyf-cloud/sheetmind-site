@@ -29,6 +29,26 @@ test('player waits for a complete download and remains accessible', () => {
   assert.match(html, /data-src="\.\/media\/sheetmind-1080p-60fps.mp4"/)
 })
 
+test('tutorials keep the requested order and use the same preload gate', () => {
+  const cards = [...html.matchAll(/<div class="film-player tutorial-video-player"[^>]*data-tutorial-player[\s\S]*?<video[^>]+data-src="([^"]+)"[^>]+poster="([^"]+)"[^>]*>/g)]
+  assert.deepEqual(cards.map(match => match[1]), [
+    './media/tutorials/sheetmind-tutorial-01-install-login.mp4',
+    './media/tutorials/sheetmind-tutorial-02-deepseek-api.mp4',
+    './media/tutorials/sheetmind-tutorial-03-deepseek-key.mp4',
+    './media/tutorials/sheetmind-tutorial-04-features.mp4',
+  ])
+  assert.equal(cards.length, 4)
+  for (const match of cards) {
+    const tag = match[0].match(/<video\b[^>]*>/)?.[0]
+    assert.ok(tag)
+    assert.ok(tag.includes('playsinline'))
+    assert.ok(tag.includes('preload="none"'))
+    assert.doesNotMatch(tag, /\b(?:autoplay|muted|loop|controls)\b/)
+  }
+  assert.match(readFileSync(new URL('src/main.js', root), 'utf8'), /bindProductTutorials\(\)/)
+  assert.match(readFileSync(new URL('src/product-film.js', root), 'utf8'), /cachePrefix: 'sheetmind-tutorial-cache'/)
+})
+
 test('all published film assets exist and the streaming copy stays below 12 MiB', () => {
   for (const path of html.matchAll(/(?:src|poster|href)="\.\/media\/([^"<>]+)"/g)) {
     assert.ok(statSync(media(path[1])).size > 0, path[1])

@@ -1,0 +1,23 @@
+
+.tutorials { padding-block: 24px 112px; border-top: 1px solid var(--line) }
+.tutorials-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 30px }
+.tutorials-heading h2 { margin: 18px 0 14px; color: var(--ink); font-size: clamp(30px, 4vw, 52px); font-weight: 600; line-height: 1.28; letter-spacing: -.06em }
+.tutorials-heading p { max-width: 560px; margin: 0; color: var(--muted); font-size: 14px; line-height: 1.85 }
+.tutorials-format { flex-shrink: 0; padding-bottom: 4px; color: var(--muted); font-size: 12px }
+.tutorial-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px 24px }
+.tutorial-card { min-width: 0; padding-top: 18px; border-top: 1px solid var(--line) }
+.tutorial-card-heading { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 14px; align-items: start; min-height: 72px }
+.tutorial-index { color: var(--lime); font: 14px var(--mono); letter-spacing: .04em }
+.tutorial-card h3 { margin: 0; color: var(--ink); font-size: 19px; line-height: 1.45; letter-spacing: -.035em }
+.tutorial-card-heading p { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.7 }
+.tutorial-video-player { margin-top: 18px; border-radius: 12px }
+.tutorial-video-player video { aspect-ratio: 16 / 9 }
+.tutorial-card-description { margin: 12px 0 0; color: var(--muted); font-size: 11px; line-height: 1.6 }
+@media (max-width: 800px) {
+  .tutorials { padding-block: 18px 68px }
+  .tutorials-heading { align-items: flex-start; flex-direction: column; gap: 12px; margin-bottom: 22px }
+  .tutorials-heading h2 { margin-top: 13px; font-size: clamp(28px, 8vw, 40px) }
+  .tutorial-grid { grid-template-columns: 1fr; gap: 36px }
+  .tutorial-card-heading { min-height: 0 }
+  .tutorial-video-player { margin-top: 14px; border-radius: 10px }
+}

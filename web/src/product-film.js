@@ -1,4 +1,53 @@
-/** Download the entire short film before exposing a playable media source. */
+const FILM_CACHE_PREFIX = 'sheetmind-film-cache'
+
+function filmCacheName(prefix, version = '1') {
+  return `${prefix}-${version}`
+}
+
+function canUseFilmCache() {
+  return typeof caches !== 'undefined'
+}
+
+async function readCachedFilm(url, version, prefix) {
+  if (!canUseFilmCache()) return null
+  try {
+    const cache = await caches.open(filmCacheName(prefix, version))
+    const response = await cache.match(url)
+    if (!response) return null
+    const blob = await response.blob()
+    if (!blob.size) {
+      await cache.delete(url)
+      return null
+    }
+    return blob
+  } catch {
+    return null
+  }
+}
+
+async function writeCachedFilm(url, version, prefix, blob) {
+  if (!canUseFilmCache()) return
+  try {
+    const cache = await caches.open(filmCacheName(prefix, version))
+    await cache.put(url, new Response(blob, {
+      headers: { 'content-type': blob.type || 'video/mp4' },
+    }))
+  } catch {
+    // Playback should remain available when storage is disabled or full.
+  }
+}
+
+async function deleteCachedFilm(url, version, prefix) {
+  if (!canUseFilmCache()) return
+  try {
+    const cache = await caches.open(filmCacheName(prefix, version))
+    await cache.delete(url)
+  } catch {
+    // A failed cleanup does not block the network fallback.
+  }
+}
+
+/** Download the entire video before exposing a playable media source. */
 export async function downloadFilm(url, { signal, onProgress = () => {}, idleTimeout = 45000, fetchImpl = fetch } = {}) {
   const controller = new AbortController()
   const abort = () => controller.abort()
@@ -63,15 +112,17 @@ function prepareFilm(video, url, signal) {
   })
 }
 
-export function bindProductFilm(root = document) {
-  const video = root.querySelector('#sheetmind-film')
-  if (!video) return
-  const player = video.closest('.film-player')
+/** Bind the same complete-download, progress, cache and playback gate to one video card. */
+export function bindPreloadedVideo(player, { cachePrefix = FILM_CACHE_PREFIX } = {}) {
+  if (!player || player.dataset.videoBound === 'true') return
+  const video = player.querySelector('video')
   const overlay = player.querySelector('.film-loading')
-  const status = player.querySelector('#film-status')
+  const status = player.querySelector('[data-film-status], #film-status')
   const progress = player.querySelector('.film-progress')
   const progressText = player.querySelector('.film-progress-text')
   const button = player.querySelector('.film-play')
+  if (!video || !overlay || !status || !progress || !progressText || !button) return
+  player.dataset.videoBound = 'true'
   let controller
   let objectUrl
   let disposed = false
@@ -99,30 +150,51 @@ export function bindProductFilm(root = document) {
     progress.hidden = progressText.hidden = false
     progress.value = 0
     progressText.textContent = '0%'
-    setState('loading', '正在加载完整短片，加载完成后即可播放', '正在加载…')
-    try {
-      const blob = await downloadFilm(video.dataset.src, {
-        signal,
-        onProgress(received, total) {
-          if (total) {
-            const percent = Math.min(99, Math.floor(received / total * 100))
-            progress.value = percent
-            progressText.textContent = `${percent}%`
-          } else {
-            progress.removeAttribute('value')
-            progressText.textContent = `已加载 ${(received / 1024 / 1024).toFixed(1)} MiB`
-          }
-        },
-      })
-      if (disposed || signal.aborted) return
+    setState('loading', '正在检查本地缓存…', '正在加载…')
+    const sourceUrl = video.dataset.src
+    const cacheVersion = video.dataset.cacheVersion || '1'
+    const showReady = () => {
+      progress.hidden = progressText.hidden = true
+      setState('ready', '视频已完整加载，可以流畅观看', '播放视频')
+    }
+    const prepareBlob = async (blob, message) => {
       objectUrl = URL.createObjectURL(blob)
       progress.value = 100
       progressText.textContent = '100%'
-      setState('preparing', '下载完成，正在准备播放…', '正在准备…')
+      setState('preparing', message, '正在准备…')
       await prepareFilm(video, objectUrl, signal)
+    }
+    try {
+      let blob = await readCachedFilm(sourceUrl, cacheVersion, cachePrefix)
+      if (blob) {
+        try {
+          await prepareBlob(blob, '正在从本地缓存恢复视频…')
+        } catch {
+          releaseUrl()
+          await deleteCachedFilm(sourceUrl, cacheVersion, cachePrefix)
+          blob = null
+        }
+      }
+      if (!blob) {
+        setState('loading', '正在加载完整视频，加载完成后即可播放', '正在加载…')
+        blob = await downloadFilm(sourceUrl, {
+          signal,
+          onProgress(received, total) {
+            if (total) {
+              const percent = Math.min(99, Math.floor(received / total * 100))
+              progress.value = percent
+              progressText.textContent = `${percent}%`
+            } else {
+              progress.removeAttribute('value')
+              progressText.textContent = `已加载 ${(received / 1024 / 1024).toFixed(1)} MiB`
+            }
+          },
+        })
+        await writeCachedFilm(sourceUrl, cacheVersion, cachePrefix, blob)
+        await prepareBlob(blob, '下载完成，正在准备播放…')
+      }
       if (disposed || signal.aborted) return
-      progress.hidden = progressText.hidden = true
-      setState('ready', '短片已完整加载，可以流畅观看', '播放短片')
+      showReady()
     } catch {
       if (disposed || signal.aborted) return
       releaseUrl()
@@ -142,7 +214,7 @@ export function bindProductFilm(root = document) {
         video.focus()
       } catch {
         video.controls = false
-        setState('ready', '短片已加载，请再次点击播放', '播放短片')
+        setState('ready', '视频已加载，请再次点击播放', '播放视频')
       }
     }
   })
@@ -156,4 +228,15 @@ export function bindProductFilm(root = document) {
   }
   window.addEventListener('pagehide', onPageHide)
   void load()
+}
+
+export function bindProductFilm(root = document) {
+  const video = root.querySelector('#sheetmind-film')
+  bindPreloadedVideo(video?.closest('.film-player'))
+}
+
+export function bindProductTutorials(root = document) {
+  root.querySelectorAll('[data-tutorial-player]').forEach(player => {
+    bindPreloadedVideo(player, { cachePrefix: 'sheetmind-tutorial-cache' })
+  })
 }

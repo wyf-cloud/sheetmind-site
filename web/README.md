@@ -117,6 +117,16 @@ where p.user_id=u.id
 
 验证结果保存在 `artifacts/verification/`。线上接口测试与实际邮件投递分别记录。
 
+## 首页教程视频
+
+首页产品短片下方按顺序展示四个教程，分别覆盖下载安装与账号注册登录、DeepSeek API 入门、DeepSeek 密钥配置和主要功能使用。教程复用产品短片的完整预加载门控，页面打开后开始下载，显示单独进度，完整下载并确认媒体就绪后才允许播放。每个视频支持原生声音、拖动、重播与全屏，下载完成后的 Blob 会写入独立的 Cache Storage 缓存，刷新页面时优先复用本地缓存。
+
+- `public/media/tutorials/sheetmind-tutorial-01-install-login.mp4` 是第一集 4K 原片。
+- `public/media/tutorials/sheetmind-tutorial-02-deepseek-api.mp4` 是第二集 1080p 原片。
+- `public/media/tutorials/sheetmind-tutorial-03-deepseek-key.mp4` 是第三集 1440p 原片。
+- `public/media/tutorials/sheetmind-tutorial-04-features.mp4` 是第四集 4K 原片。
+- 同目录下的 JPG 文件是播放器封面，按教程编号对应。
+
 ## 首页产品视频
 
 首页互动演示下方展示约 23 秒的 SheetMind 产品短片。页面初始化即通过 Fetch 完整下载 1080p 短片，显示下载进度。下载结束并确认媒体就绪后显示“播放短片”，点击后使用内存 Blob 播放，保留原生声音、进度拖动与全屏控制，手机端内联播放。下载期间禁止播放，无自动播放。45 秒没有收到数据时显示重试入口，持续有数据的慢速下载可以继续。缓存遵循服务器 HTTP 响应头，下载完成后的拖动和重播复用同一 Blob。未观看视频的访客也会产生约 7.35 MiB 的视频下载，4K 原片仍仅在单独点击后请求。离开页面时释放资源，通过浏览器后退缓存恢复的页面保留视频。禁用 JavaScript 时提供原视频链接。

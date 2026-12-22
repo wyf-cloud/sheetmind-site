@@ -15,7 +15,7 @@
   <div class="grain" aria-hidden="true"></div>
   <header class="site-header">
     <a class="brand" href="#top" aria-label="SheetMind 首页"><span class="brand-mark"><i></i><i></i><i></i><i></i></span><span>sheetmind<span class="brand-dot">.</span></span></a>
-    <nav class="main-nav" aria-label="主导航"><a href="#product-film">产品视频</a><a href="#demo">互动演示</a><a href="#capabilities">能力</a><a href="#workflow">工作方式</a><a href="#install">安装</a><a href="#faq">常见问题</a></nav>
+    <nav class="main-nav" aria-label="主导航"><a href="#product-film">产品视频</a><a href="#tutorials">教程</a><a href="#demo">互动演示</a><a href="#capabilities">能力</a><a href="#workflow">工作方式</a><a href="#install">安装</a><a href="#faq">常见问题</a></nav>
     <div class="header-actions"><button class="button button-quiet" id="header-login" data-open-auth="login">登录</button><button class="button button-light" id="header-signup" data-open-auth="signup">免费注册 <span>↗</span></button><button class="button button-light header-account" id="header-account" type="button" aria-haspopup="dialog" aria-label="打开账号菜单" hidden><span class="account-online-dot" aria-hidden="true"></span><span id="header-account-label">账号</span></button><button class="menu-toggle" aria-label="打开菜单">☰</button></div>
   </header>
   <main id="top">
@@ -72,6 +72,54 @@
         <noscript><p class="film-noscript">请启用 JavaScript 预加载短片，或<a href="./media/sheetmind-1080p-60fps.mp4">直接打开视频</a>。</p></noscript>
       </div>
       <div class="film-footer"><span>打开页面即预加载 · 加载完成后点击播放，支持声音与全屏观看</span><a href="./media/SheetMind-4K-60fps.mp4" target="_blank" rel="noopener">观看 4K 原片 <span>3840 × 2160 · 约 83 MiB</span><span aria-hidden="true">↗</span></a></div>
+    </section>
+    <section class="tutorials section-wrap" id="tutorials" aria-labelledby="tutorials-title">
+      <div class="tutorials-heading">
+        <div>
+          <div class="section-index">02 <span>教程</span></div>
+          <h2 id="tutorials-title">从安装到上手，按顺序看。</h2>
+          <p>四个教程覆盖账号、模型配置与主要功能。每个视频都会完整加载后再播放，拖动与重播更流畅。</p>
+        </div>
+        <span class="tutorials-format">4 集教程 · 完整预加载</span>
+      </div>
+      <div class="tutorial-grid">
+        <article class="tutorial-card">
+          <header class="tutorial-card-heading"><span class="tutorial-index">01</span><div><h3>下载安装与账号注册登录</h3><p>安装 SheetMind，完成账号注册、邮箱验证与首次登录。</p></div></header>
+          <div class="film-player tutorial-video-player" data-tutorial-player data-film-state="loading" aria-busy="true">
+            <video data-src="./media/tutorials/sheetmind-tutorial-01-install-login.mp4" data-cache-version="0.2.3" playsinline preload="none" width="3840" height="2160" poster="./media/tutorials/sheetmind-tutorial-01-install-login.jpg" aria-label="下载安装与账号注册登录教程" aria-describedby="tutorial-01-description tutorial-01-status"></video>
+            <div class="film-loading"><div class="film-loading-card"><p id="tutorial-01-status" data-film-status role="status">正在加载完整视频，加载完成后即可播放</p><progress class="film-progress" max="100" value="0" aria-label="下载安装与账号注册登录教程下载进度"></progress><span class="film-progress-text" aria-hidden="true">0%</span><button type="button" class="button button-accent film-play" disabled>正在加载…</button></div></div>
+            <noscript><p class="film-noscript">请启用 JavaScript 预加载教程，或<a href="./media/tutorials/sheetmind-tutorial-01-install-login.mp4">直接打开视频</a>。</p></noscript>
+          </div>
+          <p class="tutorial-card-description" id="tutorial-01-description">第一集 · Windows 安装与账号登录</p>
+        </article>
+        <article class="tutorial-card">
+          <header class="tutorial-card-heading"><span class="tutorial-index">02</span><div><h3>DeepSeek API 入门教程</h3><p>了解 DeepSeek API 的基本概念、创建方式与使用准备。</p></div></header>
+          <div class="film-player tutorial-video-player" data-tutorial-player data-film-state="loading" aria-busy="true">
+            <video data-src="./media/tutorials/sheetmind-tutorial-02-deepseek-api.mp4" data-cache-version="0.2.3" playsinline preload="none" width="1920" height="1080" poster="./media/tutorials/sheetmind-tutorial-02-deepseek-api.jpg" aria-label="DeepSeek API 入门教程" aria-describedby="tutorial-02-description tutorial-02-status"></video>
+            <div class="film-loading"><div class="film-loading-card"><p id="tutorial-02-status" data-film-status role="status">正在加载完整视频，加载完成后即可播放</p><progress class="film-progress" max="100" value="0" aria-label="DeepSeek API 入门教程下载进度"></progress><span class="film-progress-text" aria-hidden="true">0%</span><button type="button" class="button button-accent film-play" disabled>正在加载…</button></div></div>
+            <noscript><p class="film-noscript">请启用 JavaScript 预加载教程，或<a href="./media/tutorials/sheetmind-tutorial-02-deepseek-api.mp4">直接打开视频</a>。</p></noscript>
+          </div>
+          <p class="tutorial-card-description" id="tutorial-02-description">第二集 · DeepSeek API 基础知识</p>
+        </article>
+        <article class="tutorial-card">
+          <header class="tutorial-card-heading"><span class="tutorial-index">03</span><div><h3>SheetMind DeepSeek 密钥配置</h3><p>将 DeepSeek API 密钥配置到 SheetMind，完成模型服务连接。</p></div></header>
+          <div class="film-player tutorial-video-player" data-tutorial-player data-film-state="loading" aria-busy="true">
+            <video data-src="./media/tutorials/sheetmind-tutorial-03-deepseek-key.mp4" data-cache-version="0.2.3" playsinline preload="none" width="2560" height="1440" poster="./media/tutorials/sheetmind-tutorial-03-deepseek-key.jpg" aria-label="SheetMind DeepSeek 密钥配置教程" aria-describedby="tutorial-03-description tutorial-03-status"></video>
+            <div class="film-loading"><div class="film-loading-card"><p id="tutorial-03-status" data-film-status role="status">正在加载完整视频，加载完成后即可播放</p><progress class="film-progress" max="100" value="0" aria-label="SheetMind DeepSeek 密钥配置教程下载进度"></progress><span class="film-progress-text" aria-hidden="true">0%</span><button type="button" class="button button-accent film-play" disabled>正在加载…</button></div></div>
+            <noscript><p class="film-noscript">请启用 JavaScript 预加载教程，或<a href="./media/tutorials/sheetmind-tutorial-03-deepseek-key.mp4">直接打开视频</a>。</p></noscript>
+          </div>
+          <p class="tutorial-card-description" id="tutorial-03-description">第三集 · 模型密钥与服务设置</p>
+        </article>
+        <article class="tutorial-card">
+          <header class="tutorial-card-heading"><span class="tutorial-index">04</span><div><h3>主要功能使用教程</h3><p>从选中数据、提出问题到确认写回，完整体验 SheetMind 的工作流程。</p></div></header>
+          <div class="film-player tutorial-video-player" data-tutorial-player data-film-state="loading" aria-busy="true">
+            <video data-src="./media/tutorials/sheetmind-tutorial-04-features.mp4" data-cache-version="0.2.3" playsinline preload="none" width="3840" height="2160" poster="./media/tutorials/sheetmind-tutorial-04-features.jpg" aria-label="SheetMind 主要功能使用教程" aria-describedby="tutorial-04-description tutorial-04-status"></video>
+            <div class="film-loading"><div class="film-loading-card"><p id="tutorial-04-status" data-film-status role="status">正在加载完整视频，加载完成后即可播放</p><progress class="film-progress" max="100" value="0" aria-label="SheetMind 主要功能使用教程下载进度"></progress><span class="film-progress-text" aria-hidden="true">0%</span><button type="button" class="button button-accent film-play" disabled>正在加载…</button></div></div>
+            <noscript><p class="film-noscript">请启用 JavaScript 预加载教程，或<a href="./media/tutorials/sheetmind-tutorial-04-features.mp4">直接打开视频</a>。</p></noscript>
+          </div>
+          <p class="tutorial-card-description" id="tutorial-04-description">第四集 · 主要功能与完整工作流</p>
+        </article>
+      </div>
     </section>
     <section class="manifesto section-wrap" id="capabilities"><div class="section-index">01 <span>能力</span></div><div class="manifesto-main"><h2>一张表，四种用法。</h2><p>切换功能，试试从看懂数据到写回结果的每一步。</p></div></section>
     <section class="studio section-wrap" aria-label="试用功能示例">

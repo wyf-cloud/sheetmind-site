@@ -1,9 +1,10 @@
-import { bindProductFilm } from './product-film.js'
+import { bindProductFilm, bindProductTutorials } from './product-film.js'
 import { bindReleases } from './releases.js'
 import './style.css'
 import './demo.css'
 import './redesign.css'
 import './product-film.css'
+import './tutorials.css'
 import './account.css'
 import './admin.css'
 import { bindHealth } from './health.js'
@@ -15,6 +16,7 @@ import './demo.js'
 import { closeDialogWithMotion } from './liquid-motion.js'
 import { configured, supabase, functionUrl, recoveryLink, createRecoveryAuth } from './supabase.js'
 bindProductFilm()
+bindProductTutorials()
 
 const $ = (selector) => document.querySelector(selector)
 

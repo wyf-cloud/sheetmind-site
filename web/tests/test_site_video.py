@@ -32,6 +32,8 @@ with sync_playwright() as pw:
             page.locator('.menu-toggle').click()
         page.locator('.main-nav a[href="#product-film"]').click()
         page.wait_for_timeout(400)
+        assert page.locator('.main-nav a[href="#tutorials"]').count() == 1
+        assert page.locator('[data-tutorial-player]').count() == 4
         assert film.evaluate('(v) => { const r = v.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0 }')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         assert page.locator('.site-header').evaluate('(h) => [...h.children].filter(e => getComputedStyle(e).display !== "none").every(e => { const a = e.getBoundingClientRect(), b = h.getBoundingClientRect(); return a.left >= b.left && a.right <= b.right })')
@@ -39,7 +41,7 @@ with sync_playwright() as pw:
         page.locator('.film-footer').scroll_into_view_if_needed()
         page.locator('#product-film').screenshot(path=str(OUTPUT / f'video-{name}.png'))
         film.evaluate('(v) => v.muted = true')
-        page.locator('.film-play').click()
+        page.locator('#product-film .film-play').click()
         page.wait_for_function('document.querySelector("video").currentTime > 0.25', timeout=45000)
         film.evaluate('(v) => v.pause()')
         metadata = film.evaluate('(v) => ({width:v.videoWidth, height:v.videoHeight, duration:v.duration, time:v.currentTime, error:v.error?.message || null})')
@@ -98,21 +100,21 @@ async def loading_and_retry_regressions():
             await page.route('**/media/sheetmind-1080p-60fps.mp4', serve)
             await page.goto(BASE, wait_until='domcontentloaded')
             if fail_first:
-                await page.wait_for_selector('.film-player[data-film-state=error]')
-                assert await page.locator('.film-play').inner_text() == '重新加载'
+                await page.wait_for_selector('#product-film .film-player[data-film-state=error]')
+                assert await page.locator('#product-film .film-play').inner_text() == '重新加载'
                 await page.locator('#product-film').screenshot(path=str(OUTPUT / 'video-error-mobile.png'))
-                await page.locator('.film-play').click()
+                await page.locator('#product-film .film-play').click()
             await asyncio.wait_for(requested.wait(), timeout=15)
             print('Testing held download and retry=' + str(fail_first), flush=True)
-            assert await page.locator('.film-player').get_attribute('data-film-state') == 'loading'
-            assert await page.locator('.film-play').is_disabled()
+            assert await page.locator('#product-film .film-player').get_attribute('data-film-state') == 'loading'
+            assert await page.locator('#product-film .film-play').is_disabled()
             assert await page.locator('#sheetmind-film').evaluate('(v) => !v.controls && !v.getAttribute("src") && v.paused')
             await page.locator('#product-film').screenshot(path=str(OUTPUT / 'video-loading-mobile.png'))
             gate.set()
-            await page.wait_for_selector('.film-player[data-film-state=ready]', timeout=45000)
+            await page.wait_for_selector('#product-film .film-player[data-film-state=ready]', timeout=45000)
             assert await page.locator('#sheetmind-film').evaluate('(v) => v.paused && v.src.startsWith("blob:")')
             await context.set_offline(True)
-            await page.locator('.film-play').click()
+            await page.locator('#product-film .film-play').click()
             await page.wait_for_function('document.querySelector("video").currentTime > 0.5')
             if not fail_first:
                 await page.locator('#sheetmind-film').evaluate('(v) => { window.filmBufferWaits = 0; v.addEventListener("waiting", () => window.filmBufferWaits++) }')
